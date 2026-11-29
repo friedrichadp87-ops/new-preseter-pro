@@ -4896,7 +4896,7 @@ function getObsBrowserSourceUrl() {
                         if (Array.isArray(chunk.verses)) verses.push(...chunk.verses);
                     });
                     const normalized = normalizeBibleVerses(verses);
-                    const expectedVerseCount = Number(translation.verseCount || 0);
+                    const expectedVerseCount = Number(translation.verseCount || ((translation.id === 'indo_tb' || translation.id === 'indo_tm') ? 31102 : 0));
                     if (!normalized.length || (expectedVerseCount > 0 && normalized.length < expectedVerseCount)) {
                         console.warn('[Bible/Firestore] Koleksi chunk kosong/tidak lengkap; mencoba sumber berikutnya.', {
                             translationId: translation.id,
