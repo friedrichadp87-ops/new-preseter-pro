@@ -941,6 +941,45 @@
   <script src="./js/outputs.js"></script>
   <script src="./js/main.js"></script>
 
+  <!-- Helper OBS asli dipertahankan; akan dipindahkan ke modul outputs.js pada tahap pemecahan JS. -->
+  <script>
+    document.addEventListener("DOMContentLoaded", function() {
+        refreshObsLinkUi();
+    });
+
+    async function copyObsUrl() {
+        const copyText = document.getElementById('obs-url-input');
+        if (!copyText) return;
+
+        try {
+            if (!copyText.value) await ensureObsOverlayToken();
+            refreshObsLinkUi();
+            if (!copyText.value) throw new Error('Link OBS belum tersedia. Pastikan Anda login dan membuka aplikasi melalui HTTP/HTTPS.');
+
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(copyText.value);
+            } else {
+                copyText.select();
+                copyText.setSelectionRange(0, copyText.value.length);
+                document.execCommand('copy');
+            }
+
+            const btnText = document.getElementById('obs-copy-text');
+            if (btnText) {
+                btnText.innerText = 'Tersalin!';
+                btnText.classList.add('text-green-400');
+                setTimeout(() => {
+                    btnText.innerText = 'Salin';
+                    btnText.classList.remove('text-green-400');
+                }, 2000);
+            }
+        } catch (error) {
+            console.error('Gagal menyalin link OBS.', error);
+            showToast('Link OBS Belum Siap', error.message || 'Link tidak dapat disalin.', 'warning');
+        }
+    }
+  </script>
+
   
  </body>
 </html>
