@@ -4701,20 +4701,42 @@ function getObsBrowserSourceUrl() {
         return name || code;
     }
 
+    function sanitizeBibleRecordForIndexedDB(record) {
+        const source = record || {};
+        return {
+            id: String(source.id || ''),
+            name: String(source.name || ''),
+            shortName: String(source.shortName || ''),
+            language: String(source.language || 'id'),
+            sourceFile: String(source.sourceFile || ''),
+            verseCount: Number(source.verseCount || source.data?.length || 0),
+            activeVersion: String(source.activeVersion || ''),
+            createdAt: timestampToMillis(source.createdAt),
+            updatedAt: timestampToMillis(source.updatedAt),
+            cloudUpdatedAt: timestampToMillis(source.cloudUpdatedAt),
+            data: Array.isArray(source.data) ? source.data : []
+        };
+    }
+
     function saveBibleTranslationToIndexedDB(record) {
         return new Promise((resolve, reject) => {
-            const req = bibleStore('readwrite').put(record);
-            req.onsuccess = () => resolve(record);
-            req.onerror = () => reject(req.error || new Error('Terjemahan gagal disimpan.'));
+            try {
+                const safeRecord = sanitizeBibleRecordForIndexedDB(record);
+                const req = bibleStore('readwrite').put(safeRecord);
+                req.onsuccess = () => resolve(safeRecord);
+                req.onerror = () => reject(req.error || new Error('Terjemahan gagal disimpan.'));
+            } catch (error) { reject(error); }
         });
     }
 
 
     function getBibleTranslationFromIndexedDB(id) {
         return new Promise((resolve, reject) => {
-            const req = bibleStore().get(id);
-            req.onsuccess = () => resolve(req.result || null);
-            req.onerror = () => reject(req.error || new Error('Cache Alkitab gagal dibaca.'));
+            try {
+                const req = bibleStore().get(id);
+                req.onsuccess = () => resolve(req.result || null);
+                req.onerror = () => reject(req.error || new Error('Cache Alkitab gagal dibaca.'));
+            } catch (error) { reject(error); }
         });
     }
 
@@ -4811,44 +4833,125 @@ function getObsBrowserSourceUrl() {
         }, { merge: true });
     }
 
+    function getBibleRepoFallbackFile(translation) {
+        const identity = [
+            translation?.id, translation?.shortName, translation?.sourceFile,
+            translation?.name
+        ].filter(Boolean).join(' ').toLowerCase();
+        if (/\btb\b|terjemahan baru|indo[_ -]?tb|\.tb\b/.test(identity)) return './indo_tb.json';
+        if (/\btm\b|terjemahan masa|indo[_ -]?tm|\.tm\b/.test(identity)) return './indo_tm.json';
+        return '';
+    }
+
+    async function loadBibleFromRepoFallback(translation) {
+        const file = getBibleRepoFallbackFile(translation);
+        if (!file) return null;
+        const response = await fetch(file, { cache: 'no-cache' });
+        if (!response.ok) throw new Error(`File Alkitab bawaan ${file} gagal diunduh (HTTP ${response.status}).`);
+        const raw = await response.json();
+        const normalized = normalizeBibleVerses(raw);
+        if (!normalized.length) throw new Error(`File Alkitab bawaan ${file} tidak berisi ayat yang valid.`);
+        return { data: normalized, file };
+    }
+
     async function loadBibleTranslationData(translation) {
         if (Array.isArray(translation.data) && translation.data.length > 0) return translation.data;
-        await openBibleDatabase();
 
-        const cached = await getBibleTranslationFromIndexedDB(translation.id);
+        let cached = null;
+        try {
+            await openBibleDatabase();
+        } catch (error) {
+            console.warn('[Bible/IndexedDB] Database lokal tidak tersedia; lanjutkan tanpa cache.', error);
+        }
+        try {
+            if (bibleDb) cached = await getBibleTranslationFromIndexedDB(translation.id);
+        } catch (error) {
+            console.warn('[Bible/IndexedDB] Cache Alkitab gagal dibaca; lanjutkan ke Firestore.', error);
+        }
+
         const cloudVersion = timestampToMillis(translation.updatedAt || 0);
-        const cacheVersion = Number(cached?.cloudUpdatedAt || 0);
-        if (cached && Array.isArray(cached.data) && cached.data.length > 0 && (!cloudVersion || cacheVersion === cloudVersion)) {
+        const cacheVersion = timestampToMillis(cached?.cloudUpdatedAt || 0);
+        if (cached && Array.isArray(cached.data) && cached.data.length > 0 &&
+            (!cloudVersion || !cacheVersion || cacheVersion === cloudVersion)) {
             translation.data = cached.data;
             return cached.data;
         }
 
+        let cloudError = null;
         if (firebaseActive && currentUser) {
-            const translationRef = getFirestoreDB().collection(PRESENTER_BIBLES_COLLECTION).doc(translation.id);
-            const chunksRef = translation.activeVersion
-                ? translationRef.collection('versions').doc(translation.activeVersion).collection('chunks')
-                : translationRef.collection('chunks');
-            const snapshot = await chunksRef.orderBy('chunkIndex').get();
-            const verses = [];
-            snapshot.docs.forEach(doc => {
-                const chunk = doc.data() || {};
-                if (Array.isArray(chunk.verses)) verses.push(...chunk.verses);
-            });
-            const normalized = normalizeBibleVerses(verses);
-            if (!normalized.length) throw new Error('Data ayat terjemahan ini kosong atau belum tersedia di Firestore.');
-            translation.data = normalized;
-            await saveBibleTranslationToIndexedDB({
-                ...translation, data: normalized, verseCount: normalized.length,
-                cloudUpdatedAt: cloudVersion || Date.now()
-            });
-            return normalized;
+            try {
+                const translationRef = getFirestoreDB().collection(PRESENTER_BIBLES_COLLECTION).doc(translation.id);
+                const chunkCollections = [];
+                if (translation.activeVersion) {
+                    chunkCollections.push(translationRef.collection('versions').doc(translation.activeVersion).collection('chunks'));
+                }
+                // Koleksi lama tetap dibaca sebagai kompatibilitas untuk data sebelum versioning.
+                chunkCollections.push(translationRef.collection('chunks'));
+
+                for (const chunksRef of chunkCollections) {
+                    const snapshot = await chunksRef.orderBy('chunkIndex').get({ source: 'server' });
+                    const verses = [];
+                    snapshot.docs.forEach(doc => {
+                        const chunk = doc.data() || {};
+                        if (Array.isArray(chunk.verses)) verses.push(...chunk.verses);
+                    });
+                    const normalized = normalizeBibleVerses(verses);
+                    if (!normalized.length) {
+                        console.warn('[Bible/Firestore] Koleksi chunk kosong atau tidak valid:', translation.id);
+                        continue;
+                    }
+
+                    translation.data = normalized;
+                    translation._loadSourceMessage = 'Alkitab dimuat dari Firestore.';
+                    try {
+                        await openBibleDatabase();
+                        await saveBibleTranslationToIndexedDB({
+                            ...translation, data: normalized, verseCount: normalized.length,
+                            cloudUpdatedAt: cloudVersion || Date.now()
+                        });
+                    } catch (storageError) {
+                        console.warn('[Bible/IndexedDB] Gagal menyimpan cache; ayat tetap tersedia di memori.', storageError);
+                    }
+                    return normalized;
+                }
+                cloudError = new Error('Chunk Firestore kosong atau tidak lengkap pada versi aktif maupun koleksi lama.');
+            } catch (error) {
+                cloudError = error;
+                console.warn('[Bible/Firestore] Gagal memuat chunk cloud:', error?.code || error?.message || error);
+            }
+        } else {
+            cloudError = new Error('Sesi Firebase belum aktif; Firestore tidak dapat diakses.');
+        }
+
+        try {
+            const fallback = await loadBibleFromRepoFallback(translation);
+            if (fallback?.data?.length) {
+                translation.data = fallback.data;
+                translation._loadSourceMessage = 'Memuat dari file Alkitab bawaan (sync cloud dilewati).';
+                console.warn('[Bible/Fallback] Memakai file repo', fallback.file, 'karena Firestore tidak tersedia:', cloudError);
+                try {
+                    await openBibleDatabase();
+                    await saveBibleTranslationToIndexedDB({
+                        ...translation, data: fallback.data, verseCount: fallback.data.length,
+                        cloudUpdatedAt: cloudVersion || 0
+                    });
+                } catch (storageError) {
+                    console.warn('[Bible/IndexedDB] Cache fallback tidak tersimpan; ayat tetap tersedia di memori.', storageError);
+                }
+                return fallback.data;
+            }
+        } catch (fallbackError) {
+            console.warn('[Bible/Fallback] File JSON bawaan gagal dimuat:', fallbackError);
         }
 
         if (cached && Array.isArray(cached.data) && cached.data.length > 0) {
             translation.data = cached.data;
+            translation._loadSourceMessage = 'Memuat dari cache Alkitab lokal lama (offline).';
+            console.warn('[Bible/Fallback] Menggunakan cache IndexedDB lama karena sumber cloud/repo gagal:', cloudError);
             return cached.data;
         }
-        throw new Error('Data terjemahan tidak tersedia pada cache lokal.');
+
+        throw new Error(`Alkitab tidak dapat dimuat. Cloud: ${cloudError?.code || cloudError?.message || 'tidak tersedia'}; file bawaan/cache lokal juga tidak tersedia.`);
     }
 
     async function applySharedBibleMetadata(rawMeta, preferredId = '') {
@@ -4879,14 +4982,31 @@ function getObsBrowserSourceUrl() {
 
     function startSharedBibleMetadataSync() {
         if (!firebaseActive || !currentUser) return;
-        const unsubscribe = getFirestoreDB().collection(PRESENTER_BIBLES_COLLECTION).onSnapshot(snapshot => {
-            const meta = snapshot.docs.map(doc => ({ id: doc.id, ...(doc.data() || {}) }));
-            applySharedBibleMetadata(meta).then(() => refreshAssistantBibleTranslations()).catch(error => {
+        const unsubscribe = getFirestoreDB().collection(PRESENTER_BIBLES_COLLECTION).onSnapshot(async snapshot => {
+            try {
+                let resolvedSnapshot = snapshot;
+                if (snapshot.metadata?.fromCache && snapshot.empty) {
+                    console.warn('[Bible/Firestore] Snapshot metadata kosong berasal dari cache lokal; menunggu data server.');
+                    try {
+                        resolvedSnapshot = await getFirestoreDB().collection(PRESENTER_BIBLES_COLLECTION).get({ source: 'server' });
+                    } catch (serverError) {
+                        console.warn('[Bible/Firestore] Pembacaan metadata server gagal; tidak menghapus metadata/Alkitab aktif.', serverError);
+                        return;
+                    }
+                }
+                const meta = resolvedSnapshot.docs.map(doc => ({ id: doc.id, ...(doc.data() || {}) }));
+                if (!meta.length && resolvedSnapshot.metadata?.fromCache) return;
+                await applySharedBibleMetadata(meta);
+                refreshAssistantBibleTranslations();
+            } catch (error) {
                 console.error('Metadata Alkitab Firestore gagal diterapkan.', error);
                 showToast('Firestore Error', `Metadata Alkitab gagal dimuat: ${error.message}`, 'error');
                 refreshAssistantBibleTranslations();
-            });
-        }, error => showToast('Firestore Error', `Metadata Alkitab gagal dimuat: ${error.message}`, 'error'));
+            }
+        }, error => {
+            console.warn('[Bible/Firestore] Listener metadata gagal:', error);
+            showToast('Firestore Error', `Metadata Alkitab gagal dimuat: ${error.message}`, 'error');
+        });
         firestoreListeners.push(unsubscribe);
     }
 
@@ -5022,7 +5142,9 @@ function getObsBrowserSourceUrl() {
             const searchInput = document.getElementById('bible-search');
             const chapterSelect = document.getElementById('bible-chapter-select');
             if (info) info.textContent = `${translation.name} (${translation.shortName}) • ${verses.length.toLocaleString('id-ID')} ayat • bersama`;
-            if (statusEl) statusEl.innerHTML = `<span class="text-green-400 font-medium">Aktif: ${translation.shortName} — ${verses.length.toLocaleString('id-ID')} ayat (shared)</span>`;
+            if (statusEl) statusEl.innerHTML = translation._loadSourceMessage
+                ? `<span class="text-amber-400 font-medium">${translation._loadSourceMessage}</span>`
+                : `<span class="text-green-400 font-medium">Aktif: ${translation.shortName} — ${verses.length.toLocaleString('id-ID')} ayat (shared)</span>`;
             if (searchInput) searchInput.value = '';
             if (chapterSelect) { chapterSelect.innerHTML = '<option value="">-- Pasal --</option>'; chapterSelect.disabled = true; }
             populateBibleBooksDropdown();
