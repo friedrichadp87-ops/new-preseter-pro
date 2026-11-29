@@ -1,6 +1,4 @@
-/* WebPresenter Pro — CSS hasil pemisahan dari index.html */
-
-/* CSS asli dipertahankan; penyesuaian scroll navigasi Alkitab ada di bagian akhir. */
+/* WebPresenter Pro — CSS dipisahkan dari index.html. */
 
 * { font-family: 'Plus Jakarta Sans', sans-serif; }
         html, body { height: 100%; margin: 0; }
@@ -191,12 +189,16 @@
             #assistant-song-lyrics { padding: 5px !important; }
         }
 
+
+
+/* OBS: aturan berikut aktif hanya ketika tampilan OBS memiliki #obs-wrapper. */
+
 /*
                      * OBS CHROMA KEY BACKGROUND
                      * Gunakan hijau murni agar Browser Source stabil di OBS.
                      * Di OBS tambahkan filter Chroma Key -> warna hijau.
                      */
-                    html, body {
+                    html:has(#obs-wrapper), body:has(#obs-wrapper) {
                         width:100%;
                         height:100%;
                         margin:0;
@@ -204,7 +206,7 @@
                         overflow:hidden;
                         background:#00ff00 !important;
                     }
-                    #obs-wrapper {
+                    body:has(#obs-wrapper) #obs-wrapper {
                         position:relative;
                         width:100vw;
                         height:100vh;
@@ -219,9 +221,9 @@
                         background:#00ff00 !important;
                         background-image:none !important;
                     }
-                    #obs-text { color:#fff; font-family:Arial,Helvetica,sans-serif; font-weight:700; white-space:pre-wrap; letter-spacing:.025em; background:rgba(0,0,0,.70); padding:16px 32px; border-radius:16px; border:1px solid rgba(55,65,81,.40); font-size:4.5vh; line-height:1.4; max-width:85%; box-sizing:border-box; text-shadow:0 3px 8px rgba(0,0,0,.95); opacity:1; transform:translateY(0); transition:opacity .3s, transform .3s; }
-                    #obs-reference { color:rgba(255,255,255,.96); font-family:Arial,Helvetica,sans-serif; font-weight:600; letter-spacing:.025em; background:rgba(0,0,0,.75); padding:8px 20px; border-radius:12px; border:1px solid rgba(255,255,255,.15); font-size:2.3vh; line-height:1.15; max-width:85%; margin-bottom:8px; box-sizing:border-box; opacity:1; transform:translateY(0); transition:opacity .3s, transform .3s; }
-                    #obs-chroma-bg {
+                    body:has(#obs-wrapper) #obs-text { color:#fff; font-family:Arial,Helvetica,sans-serif; font-weight:700; white-space:pre-wrap; letter-spacing:.025em; background:rgba(0,0,0,.70); padding:16px 32px; border-radius:16px; border:1px solid rgba(55,65,81,.40); font-size:4.5vh; line-height:1.4; max-width:85%; box-sizing:border-box; text-shadow:0 3px 8px rgba(0,0,0,.95); opacity:1; transform:translateY(0); transition:opacity .3s, transform .3s; }
+                    body:has(#obs-wrapper) #obs-reference { color:rgba(255,255,255,.96); font-family:Arial,Helvetica,sans-serif; font-weight:600; letter-spacing:.025em; background:rgba(0,0,0,.75); padding:8px 20px; border-radius:12px; border:1px solid rgba(255,255,255,.15); font-size:2.3vh; line-height:1.15; max-width:85%; margin-bottom:8px; box-sizing:border-box; opacity:1; transform:translateY(0); transition:opacity .3s, transform .3s; }
+                    body:has(#obs-wrapper) #obs-chroma-bg {
                         position:absolute;
                         inset:0;
                         width:100%;
@@ -230,17 +232,17 @@
                         z-index:0;
                         pointer-events:none;
                     }
-                    #obs-img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; z-index:15; }
-                    #obs-warta-overlay { position:absolute; inset:0; z-index:25; pointer-events:none; }
-                    #obs-reference, #obs-text { position:relative; z-index:20; }
-                    .hidden { display:none !important; }
-                    #obs-text.opacity-0, #obs-reference.opacity-0 { opacity:0 !important; }
-                    #obs-text.translate-y-4, #obs-reference.translate-y-4 { transform:translateY(1rem) !important; }
-                    #obs-debug-status { position:fixed; left:12px; top:12px; z-index:99999; max-width:70vw; padding:8px 10px; border-radius:8px; background:rgba(127,29,29,.92); color:#fff; font:600 13px/1.35 Arial,sans-serif; white-space:pre-wrap; }
+                    body:has(#obs-wrapper) #obs-img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; z-index:15; }
+                    body:has(#obs-wrapper) #obs-warta-overlay { position:absolute; inset:0; z-index:25; pointer-events:none; }
+                    #obs-reference, body:has(#obs-wrapper) #obs-text { position:relative; z-index:20; }
+                    body:has(#obs-wrapper) .hidden { display:none !important; }
+                    body:has(#obs-wrapper) #obs-text.opacity-0, body:has(#obs-wrapper) #obs-reference.opacity-0 { opacity:0 !important; }
+                    body:has(#obs-wrapper) #obs-text.translate-y-4, body:has(#obs-wrapper) #obs-reference.translate-y-4 { transform:translateY(1rem) !important; }
+                    body:has(#obs-wrapper) #obs-debug-status { position:fixed; left:12px; top:12px; z-index:99999; max-width:70vw; padding:8px 10px; border-radius:8px; background:rgba(127,29,29,.92); color:#fff; font:600 13px/1.35 Arial,sans-serif; white-space:pre-wrap; }
 
 
 
-/* Navigasi kitab/pasal Alkitab: scroll mandiri agar daftar kitab dan pasal panjang tidak terkunci. */
+/* Navigasi kitab dan pasal: area scroll mandiri untuk daftar panjang. */
 
 #assistant-bible-navigation {
 
@@ -270,9 +272,5 @@
 
 #assistant-bible-navigation::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
 
-@supports (height: 100dvh) {
-
-    #assistant-bible-navigation { max-height: min(44dvh, 360px); }
-
-}
+@supports (height: 100dvh) { #assistant-bible-navigation { max-height: min(44dvh, 360px); } }
 
