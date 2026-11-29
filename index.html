@@ -4896,8 +4896,14 @@ function getObsBrowserSourceUrl() {
                         if (Array.isArray(chunk.verses)) verses.push(...chunk.verses);
                     });
                     const normalized = normalizeBibleVerses(verses);
-                    if (!normalized.length) {
-                        console.warn('[Bible/Firestore] Koleksi chunk kosong atau tidak valid:', translation.id);
+                    const expectedVerseCount = Number(translation.verseCount || 0);
+                    if (!normalized.length || (expectedVerseCount > 0 && normalized.length < expectedVerseCount)) {
+                        console.warn('[Bible/Firestore] Koleksi chunk kosong/tidak lengkap; mencoba sumber berikutnya.', {
+                            translationId: translation.id,
+                            receivedVerses: normalized.length,
+                            expectedVerses: expectedVerseCount
+                        });
+                        cloudError = new Error(`Chunk Firestore tidak lengkap (${normalized.length}/${expectedVerseCount || 'tidak diketahui'} ayat).`);
                         continue;
                     }
 
@@ -4954,29 +4960,50 @@ function getObsBrowserSourceUrl() {
         throw new Error(`Alkitab tidak dapat dimuat. Cloud: ${cloudError?.code || cloudError?.message || 'tidak tersedia'}; file bawaan/cache lokal juga tidak tersedia.`);
     }
 
+    function getBuiltinBibleTranslationMetadata() {
+        return [
+            { id: 'indo_tb', name: 'Terjemahan Baru', shortName: 'TB', language: 'id', sourceFile: 'indo_tb.json', verseCount: 31102, activeVersion: '', createdAt: 0, updatedAt: 0, cloudUpdatedAt: 0 },
+            { id: 'indo_tm', name: 'Terjemahan Lama', shortName: 'TM', language: 'id', sourceFile: 'indo_tm.json', verseCount: 31102, activeVersion: '', createdAt: 0, updatedAt: 0, cloudUpdatedAt: 0 }
+        ];
+    }
+
     async function applySharedBibleMetadata(rawMeta, preferredId = '') {
         const existingById = new Map(bibleTranslations.map(item => [item.id, item]));
         const entries = Array.isArray(rawMeta)
             ? rawMeta.map(item => [item.id, item])
             : Object.entries(rawMeta || {});
-        bibleTranslations = entries.map(([id, meta]) => {
+        const mergedById = new Map();
+
+        entries.forEach(([id, meta]) => {
+            if (!id) return;
             const previous = existingById.get(id);
             const next = { id, ...(meta || {}) };
             if (previous && timestampToMillis(previous.updatedAt) === timestampToMillis(next.updatedAt) && Array.isArray(previous.data)) {
                 next.data = previous.data;
             }
-            return next;
-        }).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'id'));
+            mergedById.set(id, next);
+        });
+
+        // Always expose repository TB/TM entries as recovery choices. When cloud metadata
+        // for the same ID exists, its fields remain authoritative.
+        getBuiltinBibleTranslationMetadata().forEach(builtin => {
+            if (!mergedById.has(builtin.id)) mergedById.set(builtin.id, { ...builtin });
+        });
+
+        bibleTranslations = Array.from(mergedById.values())
+            .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'id'));
 
         refreshBibleTranslationControls();
         refreshAssistantBibleTranslations();
-        const targetId = preferredId || (bibleTranslations.some(item => item.id === activeBibleTranslationId) ? activeBibleTranslationId : '') || bibleTranslations[0]?.id || '';
+        const targetId = (preferredId && bibleTranslations.some(item => item.id === preferredId) ? preferredId : '')
+            || (bibleTranslations.some(item => item.id === activeBibleTranslationId) ? activeBibleTranslationId : '')
+            || bibleTranslations[0]?.id || '';
         if (targetId) {
             await changeBibleTranslation(targetId, { silent: true });
         } else {
             clearActiveBibleTranslation();
             const statusEl = document.getElementById('bible-upload-status');
-            if (statusEl) statusEl.innerHTML = '<span class="text-amber-500">Bank Alkitab bersama masih kosong. Silakan upload file JSON.</span>';
+            if (statusEl) statusEl.innerHTML = '<span class="text-amber-500">Bank Alkitab bersama dan file Alkitab bawaan tidak tersedia.</span>';
         }
     }
 
@@ -4990,12 +5017,13 @@ function getObsBrowserSourceUrl() {
                     try {
                         resolvedSnapshot = await getFirestoreDB().collection(PRESENTER_BIBLES_COLLECTION).get({ source: 'server' });
                     } catch (serverError) {
-                        console.warn('[Bible/Firestore] Pembacaan metadata server gagal; tidak menghapus metadata/Alkitab aktif.', serverError);
+                        console.warn('[Bible/Firestore] Pembacaan metadata server gagal; memakai pilihan TB/TM dari repository.', serverError);
+                        await applySharedBibleMetadata([], activeBibleTranslationId || 'indo_tb');
                         return;
                     }
                 }
                 const meta = resolvedSnapshot.docs.map(doc => ({ id: doc.id, ...(doc.data() || {}) }));
-                if (!meta.length && resolvedSnapshot.metadata?.fromCache) return;
+                if (!meta.length) console.warn('[Bible/Firestore] Metadata cloud kosong; TB/TM bawaan repository tetap ditampilkan.');
                 await applySharedBibleMetadata(meta);
                 refreshAssistantBibleTranslations();
             } catch (error) {
@@ -5003,18 +5031,29 @@ function getObsBrowserSourceUrl() {
                 showToast('Firestore Error', `Metadata Alkitab gagal dimuat: ${error.message}`, 'error');
                 refreshAssistantBibleTranslations();
             }
-        }, error => {
-            console.warn('[Bible/Firestore] Listener metadata gagal:', error);
-            showToast('Firestore Error', `Metadata Alkitab gagal dimuat: ${error.message}`, 'error');
+        }, async error => {
+            console.warn('[Bible/Firestore] Listener metadata gagal; aktifkan daftar TB/TM bawaan:', error);
+            showToast('Firestore Error', `Metadata cloud gagal dibaca. Mencoba file Alkitab bawaan. (${error.code || error.message})`, 'warning');
+            try {
+                await applySharedBibleMetadata([], activeBibleTranslationId || 'indo_tb');
+            } catch (fallbackError) {
+                console.error('[Bible/Fallback] Gagal mengaktifkan metadata TB/TM bawaan.', fallbackError);
+            }
         });
         firestoreListeners.push(unsubscribe);
     }
 
     async function loadSharedBibleMetadataOnce(preferredId = '') {
         if (!firebaseActive || !currentUser) return loadBibleFromIndexedDB(preferredId);
-        const snapshot = await getFirestoreDB().collection(PRESENTER_BIBLES_COLLECTION).get();
-        const meta = snapshot.docs.map(doc => ({ id: doc.id, ...(doc.data() || {}) }));
-        await applySharedBibleMetadata(meta, preferredId);
+        try {
+            const snapshot = await getFirestoreDB().collection(PRESENTER_BIBLES_COLLECTION).get({ source: 'server' });
+            const meta = snapshot.docs.map(doc => ({ id: doc.id, ...(doc.data() || {}) }));
+            if (!meta.length) console.warn('[Bible/Firestore] Metadata cloud kosong; menggunakan daftar TB/TM bawaan.');
+            await applySharedBibleMetadata(meta, preferredId);
+        } catch (error) {
+            console.warn('[Bible/Firestore] Gagal memuat metadata bersama; lanjutkan dengan file repository.', error);
+            await applySharedBibleMetadata([], preferredId || activeBibleTranslationId || 'indo_tb');
+        }
     }
 
     async function migrateLocalBiblesToSharedCloud(user) {
