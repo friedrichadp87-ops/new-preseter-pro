@@ -4849,7 +4849,7 @@ function getObsBrowserSourceUrl() {
         const response = await fetch(file, { cache: 'no-cache' });
         if (!response.ok) throw new Error(`File Alkitab bawaan ${file} gagal diunduh (HTTP ${response.status}).`);
         const raw = await response.json();
-        const normalized = normalizeBibleVerses(raw);
+        const normalized = normalizeBibleVerses(extractBibleVerseEntries(raw));
         if (!normalized.length) throw new Error(`File Alkitab bawaan ${file} tidak berisi ayat yang valid.`);
         return { data: normalized, file };
     }
@@ -4872,7 +4872,7 @@ function getObsBrowserSourceUrl() {
         const cloudVersion = timestampToMillis(translation.updatedAt || 0);
         const cacheVersion = timestampToMillis(cached?.cloudUpdatedAt || 0);
         if (cached && Array.isArray(cached.data) && cached.data.length > 0 &&
-            (!cloudVersion || !cacheVersion || cacheVersion === cloudVersion)) {
+            (!cloudVersion || cacheVersion === cloudVersion)) {
             translation.data = cached.data;
             return cached.data;
         }
