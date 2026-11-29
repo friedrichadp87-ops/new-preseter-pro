@@ -5115,9 +5115,15 @@ function getObsBrowserSourceUrl() {
                 if (statusEl) statusEl.innerHTML = '<span class="text-amber-500">Belum ada terjemahan. Silakan upload file JSON.</span>';
             }
         } catch (error) {
-            console.error('Database multi-terjemahan gagal dimuat.', error);
-            if (statusEl) statusEl.textContent = `Gagal memuat database: ${error.message}`;
-            showToast('Database Alkitab Gagal', error.message, 'error');
+            console.warn('[Bible/IndexedDB] Startup cache lokal tidak tersedia; beralih ke JSON bawaan repository.', error);
+            try {
+                const fallbackId = preferredId || activeBibleTranslationId || 'indo_tb';
+                await applySharedBibleMetadata(getBuiltinBibleTranslationMetadata(), fallbackId);
+            } catch (fallbackError) {
+                console.error('[Bible/Fallback] Startup Alkitab dari JSON bawaan juga gagal.', fallbackError);
+                if (statusEl) statusEl.textContent = `Cache lokal tidak tersedia dan file Alkitab bawaan gagal dimuat: ${fallbackError.message}`;
+                showToast('Alkitab Gagal Dimuat', fallbackError.message, 'error');
+            }
         }
     }
 
