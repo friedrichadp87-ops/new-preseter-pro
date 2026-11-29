@@ -1,0 +1,276 @@
+/* WebPresenter Pro — CSS dipisahkan dari index.html. */
+
+* { font-family: 'Plus Jakarta Sans', sans-serif; }
+        html, body { height: 100%; margin: 0; }
+        .scrollbar-thin::-webkit-scrollbar { width: 6px; }
+        .scrollbar-thin::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+        .slide-item { transition: all 0.15s; }
+        .slide-item:hover { transform: translateX(3px); }
+        .monitor-frame { border: 2px solid #374151; border-radius: 8px; overflow: hidden; background: #000; position: relative; aspect-ratio: 16/9; }
+        .monitor-content { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 1rem; color: #fff; font-weight: bold; text-shadow: 2px 2px 4px rgba(0,0,0,0.8); }
+        
+        /* Gaya Teks Jarak Jauh OBS & Jemaat */
+        .text-long-distance {
+            text-shadow: 0 4px 12px rgba(0,0,0,0.95), 0 2px 4px rgba(0,0,0,0.95), 0 0 20px rgba(0,0,0,0.6);
+            letter-spacing: 0.03em;
+            line-height: 1.4;
+        }
+
+        /* Ruang baca WL/Pengkhotbah: responsif untuk tablet dan layar pendek. */
+        #assistant-workspace,
+        #assistant-workspace > div,
+        #assistant-panel-lyrics,
+        #assistant-panel-lyrics > div:nth-child(2),
+        #assistant-song-lyrics,
+        #assistant-panel-bible,
+        #assistant-workspace > div > main {
+            min-height: 0;
+        }
+
+        /* Pastikan pembaca Alkitab menjadi area scroll mandiri pada Android/tablet.
+           Rantai flex diberi tinggi dan min-height yang eksplisit agar ayat tidak
+           mendorong panel keluar layar atau terkunci oleh overflow parent. */
+        #assistant-workspace { height: 100vh; height: 100dvh; overflow: hidden; }
+        #assistant-workspace > div.flex-1 { flex: 1 1 0%; min-height: 0; height: 0; }
+        #assistant-workspace > div.flex-1 > main {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            min-height: 0;
+            overflow: hidden;
+        }
+        #assistant-panel-bible {
+            flex: 1 1 0%;
+            height: 100%;
+            min-height: 0;
+            overflow: hidden;
+        }
+        #assistant-panel-bible > #assistant-bible-results {
+            display: block;
+            flex: 1 1 0%;
+            height: 0;
+            min-height: 0;
+            max-height: 100%;
+            overflow-x: hidden !important;
+            overflow-y: auto !important;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior-y: contain;
+            touch-action: pan-y;
+            position: relative;
+            scrollbar-width: thin;
+        }
+        #assistant-bible-results > div { min-height: min-content; }
+        #assistant-bible-results article,
+        #assistant-bible-results article p { user-select: text; -webkit-user-select: text; }
+
+        #assistant-song-lyrics {
+            display: flex;
+            align-items: stretch;
+            overflow: hidden !important;
+            padding: 8px !important;
+        }
+        #assistant-song-lyrics > article {
+            box-sizing: border-box;
+            width: 100%;
+            max-width: 1100px;
+            height: 100%;
+            min-height: 0;
+            margin: 0 auto;
+            padding: 12px !important;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+        #assistant-song-lyrics .assistant-lyrics-text {
+            box-sizing: border-box;
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+            flex: 1 1 auto;
+            margin: 0;
+            color: #f3f4f6;
+            font-size: var(--assistant-lyrics-font-size, 28px);
+            line-height: var(--assistant-lyrics-line-height, 1.22);
+            font-weight: 600;
+            text-align: left;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            column-count: var(--assistant-lyrics-columns, 1);
+            column-gap: clamp(18px, 2vw, 34px);
+            column-fill: balance;
+        }
+
+        /* Mode landscape pada tablet: lebih banyak ruang untuk lirik. */
+        @media screen and (orientation: landscape) and (max-height: 900px) {
+            #assistant-workspace > header {
+                height: 48px !important;
+                min-height: 48px !important;
+                padding-left: 10px !important;
+                padding-right: 10px !important;
+            }
+            #assistant-workspace > header .w-9.h-9 {
+                width: 32px !important;
+                height: 32px !important;
+            }
+            #assistant-workspace > div.flex-1 > aside {
+                flex: 0 0 154px !important;
+                width: 154px !important;
+                padding: 8px !important;
+            }
+            #assistant-workspace > div.flex-1 > aside > div:first-child { display: none !important; }
+            #assistant-workspace > div.flex-1 > aside nav,
+            #assistant-workspace > div.flex-1 > aside .grid { gap: 6px !important; }
+            #assistant-workspace > div.flex-1 > aside button {
+                padding: 8px !important;
+                gap: 8px !important;
+                min-height: 42px;
+            }
+            #assistant-workspace > div.flex-1 > aside button i { width: 16px !important; height: 16px !important; }
+            #assistant-mode-note { display: none !important; }
+            #assistant-panel-lyrics > div:first-child {
+                padding: 7px 14px !important;
+            }
+            #assistant-panel-lyrics > div:first-child h2 { font-size: 15px !important; line-height: 1.2 !important; }
+            #assistant-panel-lyrics > div:first-child p { display: none !important; }
+            #assistant-panel-lyrics > div:nth-child(2) {
+                grid-template-columns: minmax(180px, 23vw) minmax(0, 1fr) !important;
+            }
+            #assistant-panel-lyrics > div:nth-child(2) > div:first-child > div:first-child {
+                min-height: 32px;
+                padding: 7px 10px !important;
+            }
+            #assistant-playlist-list { padding: 7px !important; gap: 6px !important; }
+            #assistant-playlist-list button { padding: 7px !important; gap: 7px !important; }
+            #assistant-playlist-list button .w-6.h-6 {
+                width: 20px !important;
+                height: 20px !important;
+            }
+            #assistant-playlist-list button .text-xs { font-size: 11px !important; line-height: 1.25 !important; }
+            #assistant-playlist-list button .text-\[10px\] { font-size: 9px !important; }
+            #assistant-panel-lyrics > div:nth-child(2) > div:nth-child(2) > div:first-child {
+                padding: 7px 12px !important;
+            }
+            #assistant-song-title { font-size: clamp(16px, 2vw, 22px) !important; line-height: 1.15 !important; }
+            #assistant-song-subtitle { display: none !important; }
+            #assistant-song-lyrics { padding: 5px !important; }
+            #assistant-song-lyrics > article { padding: 8px !important; border-radius: 9px !important; }
+        }
+
+        /* Mode portrait pada tablet: playlist menjadi baris geser, lirik tetap mendapat area utama. */
+        @media screen and (orientation: portrait) and (min-width: 600px) and (max-width: 1100px) {
+            #assistant-workspace > div.flex-1 { flex-direction: column !important; }
+            #assistant-workspace > div.flex-1 > aside {
+                flex: 0 0 auto !important;
+                width: 100% !important;
+                padding: 8px 10px !important;
+            }
+            #assistant-workspace > div.flex-1 > aside > div:first-child,
+            #assistant-mode-note { display: none !important; }
+            #assistant-workspace > div.flex-1 > aside .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            #assistant-workspace > div.flex-1 > aside button { padding: 8px 10px !important; }
+            #assistant-panel-lyrics > div:first-child { padding: 8px 14px !important; }
+            #assistant-panel-lyrics > div:first-child p { display: none !important; }
+            #assistant-panel-lyrics > div:nth-child(2) {
+                display: grid !important;
+                grid-template-columns: minmax(0, 1fr) !important;
+                grid-template-rows: minmax(112px, 19vh) minmax(0, 1fr) !important;
+            }
+            #assistant-panel-lyrics > div:nth-child(2) > div:first-child { min-height: 0; }
+            #assistant-playlist-list {
+                display: flex !important;
+                flex-direction: row !important;
+                overflow-x: auto !important;
+                overflow-y: hidden !important;
+                padding: 6px !important;
+                gap: 7px !important;
+            }
+            #assistant-playlist-list button { flex: 0 0 190px; width: 190px; padding: 7px !important; }
+            #assistant-song-lyrics { padding: 5px !important; }
+        }
+
+
+
+/* OBS: aturan berikut aktif hanya ketika tampilan OBS memiliki #obs-wrapper. */
+
+/*
+                     * OBS CHROMA KEY BACKGROUND
+                     * Gunakan hijau murni agar Browser Source stabil di OBS.
+                     * Di OBS tambahkan filter Chroma Key -> warna hijau.
+                     */
+                    html:has(#obs-wrapper), body:has(#obs-wrapper) {
+                        width:100%;
+                        height:100%;
+                        margin:0;
+                        padding:0;
+                        overflow:hidden;
+                        background:#00ff00 !important;
+                    }
+                    body:has(#obs-wrapper) #obs-wrapper {
+                        position:relative;
+                        width:100vw;
+                        height:100vh;
+                        box-sizing:border-box;
+                        display:flex;
+                        flex-direction:column;
+                        align-items:center;
+                        justify-content:flex-end;
+                        text-align:center;
+                        padding:48px;
+                        overflow:hidden;
+                        background:#00ff00 !important;
+                        background-image:none !important;
+                    }
+                    body:has(#obs-wrapper) #obs-text { color:#fff; font-family:Arial,Helvetica,sans-serif; font-weight:700; white-space:pre-wrap; letter-spacing:.025em; background:rgba(0,0,0,.70); padding:16px 32px; border-radius:16px; border:1px solid rgba(55,65,81,.40); font-size:4.5vh; line-height:1.4; max-width:85%; box-sizing:border-box; text-shadow:0 3px 8px rgba(0,0,0,.95); opacity:1; transform:translateY(0); transition:opacity .3s, transform .3s; }
+                    body:has(#obs-wrapper) #obs-reference { color:rgba(255,255,255,.96); font-family:Arial,Helvetica,sans-serif; font-weight:600; letter-spacing:.025em; background:rgba(0,0,0,.75); padding:8px 20px; border-radius:12px; border:1px solid rgba(255,255,255,.15); font-size:2.3vh; line-height:1.15; max-width:85%; margin-bottom:8px; box-sizing:border-box; opacity:1; transform:translateY(0); transition:opacity .3s, transform .3s; }
+                    body:has(#obs-wrapper) #obs-chroma-bg {
+                        position:absolute;
+                        inset:0;
+                        width:100%;
+                        height:100%;
+                        background:#00ff00 !important;
+                        z-index:0;
+                        pointer-events:none;
+                    }
+                    body:has(#obs-wrapper) #obs-img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; z-index:15; }
+                    body:has(#obs-wrapper) #obs-warta-overlay { position:absolute; inset:0; z-index:25; pointer-events:none; }
+                    body:has(#obs-wrapper) #obs-reference, body:has(#obs-wrapper) #obs-text { position:relative; z-index:20; }
+                    body:has(#obs-wrapper) .hidden { display:none !important; }
+                    body:has(#obs-wrapper) #obs-text.opacity-0, body:has(#obs-wrapper) #obs-reference.opacity-0 { opacity:0 !important; }
+                    body:has(#obs-wrapper) #obs-text.translate-y-4, body:has(#obs-wrapper) #obs-reference.translate-y-4 { transform:translateY(1rem) !important; }
+                    body:has(#obs-wrapper) #obs-debug-status { position:fixed; left:12px; top:12px; z-index:99999; max-width:70vw; padding:8px 10px; border-radius:8px; background:rgba(127,29,29,.92); color:#fff; font:600 13px/1.35 Arial,sans-serif; white-space:pre-wrap; }
+
+
+
+/* Navigasi kitab dan pasal: area scroll mandiri untuk daftar panjang. */
+
+#assistant-bible-navigation {
+
+    flex: 0 1 auto !important;
+
+    min-height: 0;
+
+    max-height: min(44vh, 360px);
+
+    overflow-x: hidden;
+
+    overflow-y: auto;
+
+    -webkit-overflow-scrolling: touch;
+
+    overscroll-behavior-y: contain;
+
+    touch-action: pan-y;
+
+    position: relative;
+
+    scrollbar-width: thin;
+
+}
+
+#assistant-bible-navigation::-webkit-scrollbar { width: 6px; }
+
+#assistant-bible-navigation::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+
+@supports (height: 100dvh) { #assistant-bible-navigation { max-height: min(44dvh, 360px); } }
+

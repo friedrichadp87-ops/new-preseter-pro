@@ -1,0 +1,451 @@
+/* WebPresenter Pro — camera, sermon slides, media gallery, and live background controls. fileToBase64() is shared from songs.js. */
+
+function toggleLiveCamera() {
+        if (isCameraLive) {
+            turnOffCamera();
+        } else {
+            turnOnCamera();
+        }
+    }
+
+    function turnOnCamera() {
+        isCameraLive = true;
+        const btn = document.getElementById('btn-camera-live');
+        const txt = document.getElementById('txt-camera-live');
+        if (btn && txt) {
+            btn.className = "bg-rose-600 text-white border border-rose-500 rounded-xl py-3 flex flex-col items-center justify-center gap-1 transition shadow-lg shadow-rose-950";
+            txt.textContent = "Kamera On";
+        }
+        
+        if (configBg.type !== 'camera') {
+            savedBg = Object.assign({}, configBg);
+        }
+        // --- TAMBAHAN KODE: Otomatis aktifkan Clear Text ---
+        actionStates.clear = true;       // Memaksa status clear menjadi aktif
+        actionStates.black = false;      // Mematikan black screen jika sebelumnya menyala
+        actionStates.logo = false;       // Mematikan logo jika sebelumnya menyala
+        updateActionButtonsUI();         // Menyalakan indikator visual tombol Clear Text
+        updateOperatorPreviews();        // Memperbarui preview di layar operator
+        // ---------------------------------------------------
+        applyBg('camera', true);
+    }
+
+    function turnOffCamera() {
+        if (!isCameraLive) return;
+        isCameraLive = false;
+
+        const btn = document.getElementById('btn-camera-live');
+        const txt = document.getElementById('txt-camera-live');
+        if (btn && txt) {
+            btn.className = "bg-gray-800 hover:bg-gray-700 text-purple-400 border border-gray-700 rounded-xl py-3 flex flex-col items-center justify-center gap-1 transition";
+            txt.textContent = "Kamera Off";
+        }
+
+        applyBg(savedBg.type, savedBg.value);
+
+        const monJemaatBg = document.getElementById('monitor-jemaat-bg');
+        if(monJemaatBg) {
+            const vid = monJemaatBg.querySelector('.bg-video-loop');
+            if(vid && vid.srcObject) {
+                vid.srcObject.getTracks().forEach(t => t.stop());
+            }
+        }
+    }
+
+function updateSermonDisplayClearButtonUI() {
+        const button = document.getElementById('btn-sermon-display-clear');
+        const label = document.getElementById('txt-sermon-display-clear');
+        if (!button || !label) return;
+
+        const hasActiveSlide = currentMode === 'sermon' && Boolean(sermonSlidesArray[currentSermonIndex]);
+        button.disabled = !hasActiveSlide;
+        button.setAttribute('aria-pressed', sermonDisplayCleared ? 'true' : 'false');
+
+        if (sermonDisplayCleared) {
+            button.className = 'w-full bg-amber-700 hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed text-white border border-amber-600 rounded-lg px-3 py-2 text-[11px] font-semibold flex items-center justify-center gap-2 transition mb-3';
+            label.textContent = 'Tampilkan Kembali Slide Khotbah';
+            button.title = 'Tampilkan kembali gambar PPT yang sedang dipilih';
+        } else {
+            button.className = 'w-full bg-gray-800 hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed text-rose-300 border border-gray-700 rounded-lg px-3 py-2 text-[11px] font-semibold flex items-center justify-center gap-2 transition mb-3';
+            label.textContent = 'Clear Tampilan Khotbah';
+            button.title = 'Kosongkan sementara tampilan PPT tanpa menghapus file slide';
+        }
+    }
+
+    function toggleSermonDisplayClear() {
+        const hasActiveSlide = currentMode === 'sermon' && Boolean(sermonSlidesArray[currentSermonIndex]);
+        if (!hasActiveSlide) {
+            showToast('Tidak Ada Slide Aktif', 'Pilih salah satu gambar PPT khotbah terlebih dahulu.', 'warning');
+            return;
+        }
+
+        sermonDisplayCleared = !sermonDisplayCleared;
+        updateSermonDisplayClearButtonUI();
+        updateOperatorPreviews();
+        broadcastState();
+
+        showToast(
+            sermonDisplayCleared ? 'Tampilan Khotbah Dibersihkan' : 'Slide Khotbah Ditampilkan',
+            sermonDisplayCleared
+                ? 'Gambar PPT disembunyikan sementara. File dan slide terpilih tetap tersimpan.'
+                : 'Gambar PPT yang dipilih ditampilkan kembali.',
+            'success'
+        );
+    }
+
+    function initSermonDB() {
+        let request = indexedDB.open("SermonPresenterDB", 1);
+        request.onupgradeneeded = (e) => {
+            let db = e.target.result;
+            if (!db.objectStoreNames.contains("sermon_slides")) {
+                db.createObjectStore("sermon_slides", { keyPath: "id", autoIncrement: true });
+            }
+        };
+        request.onsuccess = (e) => {
+            sermonDb = e.target.result;
+            loadSermonSlides();
+        };
+    }
+
+    function loadSermonSlides() {
+        if (!sermonDb) return;
+        let transaction = sermonDb.transaction("sermon_slides", "readonly");
+        let store = transaction.objectStore("sermon_slides");
+        let request = store.getAll();
+        request.onsuccess = () => {
+            sermonSlidesArray = request.result || [];
+            renderSermonList();
+            updateSermonDisplayClearButtonUI();
+        };
+    }
+
+    function saveSermonSlide(slideObj) {
+        return new Promise((resolve) => {
+            let transaction = sermonDb.transaction("sermon_slides", "readwrite");
+            let store = transaction.objectStore("sermon_slides");
+            let request = store.add(slideObj);
+            request.onsuccess = () => resolve();
+        });
+    }
+
+    async function clearSermonSlides() {
+        if (await customConfirm("Hapus Slide", "Apakah Anda yakin ingin menghapus semua gambar slide khotbah? Memori browser akan dikosongkan.")) {
+            let transaction = sermonDb.transaction("sermon_slides", "readwrite");
+            let store = transaction.objectStore("sermon_slides");
+            let request = store.clear();
+            request.onsuccess = () => {
+                sermonSlidesArray = [];
+                currentSermonIndex = -1;
+                sermonDisplayCleared = false;
+                updateSermonDisplayClearButtonUI();
+                if (currentMode === 'sermon') {
+                    currentMode = '';
+                    updateOperatorPreviews();
+                    broadcastState();
+                }
+                renderSermonList();
+                showToast("Dihapus", "Seluruh slide khotbah berhasil dikosongkan.", "success");
+            };
+        }
+    }
+
+    async function handleSermonUpload(event) {
+        const files = Array.from(event.target.files);
+        if (files.length === 0) return;
+
+        files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+
+        const badge = document.getElementById('sermon-counter-badge');
+        if (badge) badge.textContent = "Memproses...";
+
+        for (const file of files) {
+            const base64Data = await fileToBase64(file);
+            await saveSermonSlide({ name: file.name, data: base64Data });
+        }
+
+        event.target.value = ""; 
+        loadSermonSlides();
+        showToast("Unggah Berhasil", `${files.length} slide khotbah dimuat ke sistem.`, "success");
+    }
+
+    function renderSermonList() {
+        const container = document.getElementById('sermon-list-container');
+        const badge = document.getElementById('sermon-counter-badge');
+        if (!container) return;
+
+        container.innerHTML = '';
+        if (badge) badge.textContent = `${sermonSlidesArray.length} Slide`;
+        updateSermonDisplayClearButtonUI();
+
+        if (sermonSlidesArray.length === 0) {
+            container.innerHTML = `
+                <div id="sermon-empty-state" class="text-center py-8 text-gray-500 italic text-[11px] border border-dashed border-gray-800 rounded-lg p-4">
+                  Belum ada slide. Silakan upload gambar slide khotbah (JPEG/PNG) yang diekspor dari PPT.
+                </div>`;
+            return;
+        }
+
+        sermonSlidesArray.forEach((slide, idx) => {
+            const item = document.createElement('div');
+            const isActive = (currentMode === 'sermon' && idx === currentSermonIndex);
+            item.className = `p-2 bg-gray-800/40 border ${isActive ? 'border-blue-500 bg-blue-950/20' : 'border-gray-800'} hover:border-blue-500 rounded-lg cursor-pointer transition flex flex-col gap-1.5`;
+            item.innerHTML = `
+                <div class="aspect-[16/9] w-full bg-black rounded overflow-hidden shadow-inner">
+                    <img src="${slide.data}" alt="${slide.name}" class="w-full h-full object-contain">
+                </div>
+                <div class="flex items-center justify-between px-1">
+                    <span class="text-[10px] font-mono bg-gray-900 text-gray-400 px-1.5 py-0.5 rounded font-bold">${idx + 1}</span>
+                    <span class="text-[10px] text-gray-400 truncate max-w-[150px] font-medium">${slide.name}</span>
+                </div>
+            `;
+            item.onclick = () => selectSermonSlide(idx);
+            container.appendChild(item);
+        });
+    }
+
+    function selectSermonSlide(idx) {
+        turnOffCamera();
+        actionStates.clear = false;
+        updateActionButtonsUI();
+        currentMode = 'sermon';
+        currentSermonIndex = idx;
+        sermonDisplayCleared = false;
+        updateSermonDisplayClearButtonUI();
+        
+        const items = document.getElementById('sermon-list-container').children;
+        Array.from(items).forEach((item, index) => {
+            if (index === idx) {
+                item.classList.add('border-blue-500', 'bg-blue-950/20');
+                item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            } else {
+                item.classList.remove('border-blue-500', 'bg-blue-950/20');
+            }
+        });
+
+        const queueItems = document.getElementById('slides-queue-container').children;
+        Array.from(queueItems).forEach(item => {
+            item.className = 'p-3 rounded-lg border text-left transition cursor-pointer slide-item group bg-gray-900/60 border-gray-800 hover:border-gray-700';
+        });
+
+        document.getElementById('active-content-title').innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span> Khotbah PPT: ${sermonSlidesArray[idx].name}`;
+        document.getElementById('active-content-subtitle').textContent = `Slide khotbah JPEG aktif saat ini. Kontrol navigasi dengan keyboard.`;
+
+        updateOperatorPreviews();
+        broadcastState();
+    }
+
+function initMediaDB() {
+        let request = indexedDB.open("MediaPresenterDB", 1);
+        request.onupgradeneeded = (e) => {
+            let db = e.target.result;
+            if (!db.objectStoreNames.contains("media_gallery")) {
+                db.createObjectStore("media_gallery", { keyPath: "id", autoIncrement: true });
+            }
+        };
+        request.onsuccess = (e) => {
+            mediaDb = e.target.result;
+            loadMediaGallery();
+        };
+    }
+
+    function loadMediaGallery() {
+        if (!mediaDb) return;
+        let transaction = mediaDb.transaction("media_gallery", "readonly");
+        let store = transaction.objectStore("media_gallery");
+        let request = store.getAll();
+        request.onsuccess = () => {
+            mediaGalleryArray = request.result || [];
+            renderMediaGallery();
+        };
+    }
+
+    function saveMediaGalleryItem(itemObj) {
+        return new Promise((resolve) => {
+            let transaction = mediaDb.transaction("media_gallery", "readwrite");
+            let store = transaction.objectStore("media_gallery");
+            let request = store.add(itemObj);
+            request.onsuccess = () => resolve();
+        });
+    }
+
+    async function clearMediaGallery() {
+        if (await customConfirm("Hapus Galeri", "Apakah Anda yakin ingin menghapus semua latar belakang dari memori galeri?")) {
+            let transaction = mediaDb.transaction("media_gallery", "readwrite");
+            let store = transaction.objectStore("media_gallery");
+            let request = store.clear();
+            request.onsuccess = () => {
+                mediaGalleryArray = [];
+                renderMediaGallery();
+                showToast("Dihapus", "Semua item galeri media berhasil dikosongkan.", "success");
+            };
+        }
+    }
+
+    async function handleGalleryUpload(event) {
+        const files = Array.from(event.target.files);
+        if (files.length === 0) return;
+
+        for (const file of files) {
+            const base64Data = await fileToBase64(file);
+            const isVideo = file.type.startsWith('video/');
+            await saveMediaGalleryItem({ name: file.name, type: isVideo ? 'video' : 'image', data: base64Data });
+        }
+
+        event.target.value = ""; 
+        loadMediaGallery();
+        showToast("Galeri Diperbarui", `${files.length} media latar belakang berhasil disimpan.`, "success");
+    }
+
+    function renderMediaGallery() {
+        const container = document.getElementById('media-gallery-container');
+        if (!container) return;
+
+        if (mediaGalleryArray.length === 0) {
+            container.innerHTML = `
+                <div id="media-empty-state" class="text-center py-4 text-gray-500 italic text-[11px] border border-dashed border-gray-800 rounded-lg p-3">
+                  Belum ada media tersimpan. Silakan upload file Gambar/GIF/Video.
+                </div>`;
+            return;
+        }
+
+        container.innerHTML = '<div class="grid grid-cols-2 gap-2"></div>';
+        const grid = container.firstChild;
+
+        mediaGalleryArray.forEach((item) => {
+            const box = document.createElement('div');
+            box.className = "bg-gray-800 p-1.5 rounded-lg border border-gray-750 cursor-pointer hover:border-purple-500 transition group relative overflow-hidden";
+            
+            let previewHtml = '';
+            if (item.type === 'video') {
+                previewHtml = `<video src="${item.data}" class="w-full h-16 object-cover rounded bg-black"></video><div class="absolute top-2 left-2 bg-black/60 p-1 rounded text-white shadow-md"><i data-lucide="video" class="w-3 h-3"></i></div>`;
+            } else {
+                previewHtml = `<img src="${item.data}" class="w-full h-16 object-cover rounded bg-black">`;
+            }
+
+            box.innerHTML = `
+                ${previewHtml}
+                <div class="mt-1 text-[9px] text-gray-400 truncate text-center font-medium">${item.name}</div>
+            `;
+            box.onclick = () => applyBg(item.type, item.data);
+            grid.appendChild(box);
+        });
+
+        if (window.lucide) {
+            lucide.createIcons();
+        }
+    }
+
+function handleBgUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const statusEl = document.getElementById('bg-upload-status');
+        if(statusEl) statusEl.textContent = "Membaca file media...";
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const dataUrl = e.target.result;
+            const isVideo = file.type.startsWith('video/');
+            const bgType = isVideo ? 'video' : 'image';
+            
+            applyBg(bgType, dataUrl);
+            if(statusEl) statusEl.innerHTML = `<span class="text-green-400 font-medium flex items-center gap-1"><i data-lucide="check" class="w-3.5 h-3.5"></i> Live Background (${bgType}) Diterapkan!</span>`;
+            showToast("Latar Belakang Diubah", "Latar belakang langsung berhasil diterapkan pada visual jemaat.", "success");
+            if (window.lucide) {
+                lucide.createIcons();
+            }
+        };
+        reader.readAsDataURL(file);
+    }
+
+function applyLiveBackgroundStyles(element, bgObj) {
+        if(!element || !bgObj) return;
+        
+        const oldVideo = element.querySelector('.bg-video-loop');
+        const isSameLiveSource = oldVideo && (
+            (bgObj.type === 'camera' && oldVideo.dataset.bgType === 'camera') ||
+            (bgObj.type === 'video' && oldVideo.dataset.bgType === 'video' && oldVideo.dataset.bgValue === String(bgObj.value || ''))
+        );
+
+        // Jangan mematikan dan meminta ulang kamera hanya karena teks/state berubah.
+        if (isSameLiveSource) {
+            oldVideo.style.opacity = (element.id === 'monitor-stage-bg' || element.id === 'stage-view') ? '0.35' : '1';
+            return;
+        }
+
+        if(oldVideo) {
+            if(oldVideo.srcObject) {
+                const tracks = oldVideo.srcObject.getTracks();
+                tracks.forEach(t => t.stop());
+            }
+            oldVideo.remove();
+        }
+
+        if (bgObj.type === 'color') {
+            element.style.backgroundImage = 'none';
+            element.style.backgroundColor = bgObj.value;
+        } else if (bgObj.type === 'gradient') {
+            element.style.backgroundImage = bgObj.value;
+        } else if (bgObj.type === 'image') {
+            element.style.backgroundImage = `url('${bgObj.value}')`;
+            element.style.backgroundSize = 'cover';
+            element.style.backgroundPosition = 'center';
+        } else if (bgObj.type === 'video' || bgObj.type === 'camera') {
+            element.style.backgroundImage = 'none';
+            element.style.backgroundColor = '#000000';
+            
+            const video = document.createElement('video');
+            video.className = 'bg-video-loop absolute inset-0 w-full h-full object-cover pointer-events-none';
+            video.dataset.bgType = bgObj.type;
+            video.dataset.bgValue = String(bgObj.value || '');
+            video.style.zIndex = '0';
+            video.autoplay = true;
+            if (bgObj.type === 'video') video.loop = true;
+            video.muted = true;
+            video.playsInline = true;
+            
+            if(element.id === 'monitor-stage-bg' || element.id === 'stage-view') {
+                video.style.opacity = '0.35'; 
+            }
+
+            if (element.style.position !== 'absolute' && element.style.position !== 'relative') {
+                element.style.position = 'relative';
+            }
+            
+            Array.from(element.children).forEach(child => {
+                if(child !== video) {
+                    child.style.zIndex = '10';
+                }
+            });
+            element.appendChild(video);
+
+            if (bgObj.type === 'video') {
+                video.src = bgObj.value;
+                video.play().catch(err => console.log("Autoplay ditangguhkan browser:", err));
+            } else if (bgObj.type === 'camera') {
+                navigator.mediaDevices.getUserMedia({ video: true })
+                    .then(stream => {
+                        video.srcObject = stream;
+                        video.play().catch(err => console.log("Kamera autoplay ditangguhkan:", err));
+                    })
+                    .catch(err => {
+                        console.error("Akses kamera ditolak atau tidak ditemukan:", err);
+                    });
+            }
+        }
+    }
+
+function applyBg(type, value) {
+        configBg = { type: type, value: value };
+        const monJemaatBg = document.getElementById('monitor-jemaat-bg');
+        if(monJemaatBg) applyLiveBackgroundStyles(monJemaatBg, configBg);
+        
+        const monStageBg = document.getElementById('monitor-stage-bg');
+        if(monStageBg) applyLiveBackgroundStyles(monStageBg, configBg);
+        
+        try {
+            localStorage.setItem('configBg', JSON.stringify(configBg));
+        } catch(e) {
+            console.warn("Ukuran file media besar, disinkronkan langsung via memori.");
+        }
+        broadcastState();
+    }
