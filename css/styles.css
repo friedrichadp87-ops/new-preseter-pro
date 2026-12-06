@@ -338,10 +338,10 @@
     max-width: none;
     height: auto;
 }
-@media (max-width: 1023px) {
+@media (max-width: 700px) and (orientation: portrait) {
     #assistant-pdf-split {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: minmax(260px, 0.95fr) minmax(320px, 1.05fr);
+        grid-template-rows: minmax(280px, 0.95fr) minmax(340px, 1.05fr);
         overflow-y: auto;
     }
     #assistant-pdf-viewer-pane,
@@ -350,4 +350,39 @@
         height: 100%;
     }
     #assistant-pdf-bible-host { border-top: 1px solid rgb(55 65 81); }
+}
+
+
+/* WL/Pengkhotbah: drawer overlays the work area and never steals width from lyrics/PDF. */
+#assistant-workspace > div.flex-1 { position: relative; }
+#assistant-menu-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    background: rgba(0, 0, 0, 0.62);
+    backdrop-filter: blur(2px);
+}
+#assistant-workspace-nav {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 60;
+    width: min(82vw, 300px);
+    max-width: calc(100% - 40px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    transform: translateX(-105%);
+    transition: transform 180ms ease;
+    box-shadow: 18px 0 40px rgba(0, 0, 0, 0.35);
+    border-right: 1px solid rgb(55 65 81);
+    -webkit-overflow-scrolling: touch;
+}
+#assistant-workspace-nav.is-open { transform: translateX(0); }
+#assistant-workspace-nav .grid { grid-template-columns: minmax(0, 1fr) !important; }
+#assistant-workspace-nav button { min-height: 48px; touch-action: manipulation; }
+#assistant-menu-toggle { min-width: 44px; min-height: 44px; justify-content: center; touch-action: manipulation; }
+#assistant-pdf-split { overscroll-behavior: contain; }
+@media (prefers-reduced-motion: reduce) {
+    #assistant-workspace-nav { transition: none; }
 }
