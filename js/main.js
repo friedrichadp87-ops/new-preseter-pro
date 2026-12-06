@@ -113,8 +113,37 @@ function enterAppMode(mode) {
     if (window.lucide) lucide.createIcons();
 }
 
+function toggleAssistantMenu(forceOpen) {
+    const nav = document.getElementById('assistant-workspace-nav');
+    const backdrop = document.getElementById('assistant-menu-backdrop');
+    const button = document.getElementById('assistant-menu-toggle');
+    const icon = document.getElementById('assistant-menu-icon');
+    if (!nav || !backdrop) return;
+
+    const shouldOpen = typeof forceOpen === 'boolean'
+        ? forceOpen
+        : !nav.classList.contains('is-open');
+    nav.classList.toggle('is-open', shouldOpen);
+    backdrop.classList.toggle('hidden', !shouldOpen);
+    if (button) {
+        button.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+        button.setAttribute('aria-label', shouldOpen ? 'Tutup menu ruang kerja' : 'Buka menu ruang kerja');
+    }
+    if (icon) icon.setAttribute('data-lucide', shouldOpen ? 'x' : 'menu');
+    if (window.lucide) window.lucide.createIcons();
+}
+
+function closeAssistantMenuOnEscape(event) {
+    if (event.key !== 'Escape') return;
+    const nav = document.getElementById('assistant-workspace-nav');
+    if (nav && nav.classList.contains('is-open')) toggleAssistantMenu(false);
+}
+
+window.addEventListener('keydown', closeAssistantMenuOnEscape);
+
 function switchAssistantTab(tab) {
     const selected = tab === 'pdf' ? 'pdf' : (tab === 'bible' ? 'bible' : 'lyrics');
+    toggleAssistantMenu(false);
     const lyricsPanel = document.getElementById('assistant-panel-lyrics');
     const bibleHome = document.getElementById('assistant-bible-home');
     const biblePanel = document.getElementById('assistant-panel-bible');
