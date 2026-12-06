@@ -290,49 +290,54 @@
         </div>
 
         <!-- Ruang Materi PDF + pembaca Alkitab yang sama (DOM Alkitab dipindahkan, bukan digandakan). -->
-        <section id="assistant-panel-pdf" class="hidden h-full min-h-0 flex-col">
-          <div class="shrink-0 px-4 md:px-5 py-3 border-b border-gray-800 bg-gray-950/80 flex items-center justify-between gap-3">
-            <div class="min-w-0">
-              <h2 class="text-sm md:text-base font-bold text-white">Materi PDF & Alkitab</h2>
-              <p class="text-[10px] text-gray-500 mt-1">Buka bahan pelayanan di satu sisi dan Alkitab di sisi lainnya.</p>
+        <section id="assistant-panel-pdf" class="assistant-editorial-theme hidden h-full min-h-0 flex-col">
+          <div class="assistant-editorial-heading shrink-0 px-4 md:px-5 flex items-center justify-between gap-3">
+            <div class="min-w-0 flex items-center gap-3">
+              <span class="assistant-editorial-kicker">STUDY DESK</span>
+              <h2 class="text-sm md:text-base font-semibold text-white">Materi PDF & Alkitab</h2>
             </div>
-            <label for="assistant-pdf-file" class="shrink-0 cursor-pointer px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-semibold inline-flex items-center gap-2">
-              <i data-lucide="upload" class="w-4 h-4"></i><span>Upload PDF</span>
-              <input id="assistant-pdf-file" type="file" accept="application/pdf,.pdf" class="hidden" onchange="assistantPdfUpload(event)">
-            </label>
+            <span class="assistant-editorial-context hidden sm:inline">RUANG BACA PRIBADI</span>
           </div>
           <div id="assistant-pdf-split" class="flex-1 min-h-0">
-            <section id="assistant-pdf-viewer-pane" class="min-w-0 min-h-0 flex flex-col border-b lg:border-b-0 lg:border-r border-gray-800">
-              <div class="shrink-0 px-3 py-2 border-b border-gray-800 bg-gray-900/70 flex items-center justify-between gap-2">
-                <span class="text-[11px] font-bold text-gray-300">PDF tersimpan di perangkat ini</span>
-                <span id="assistant-pdf-file-count" class="text-[10px] text-gray-500">0 PDF</span>
-                <span id="assistant-pdf-storage-info" class="text-[9px] text-gray-500">Penyimpanan lokal</span>
-              </div>
-              <div id="assistant-pdf-file-list" class="shrink-0 max-h-28 overflow-x-auto overflow-y-auto p-2 border-b border-gray-800 flex flex-col gap-1">
-                <div class="text-[11px] text-gray-500 text-center py-3">Membuka penyimpanan PDF lokal...</div>
-              </div>
-              <div class="shrink-0 px-3 py-2 border-b border-gray-800 bg-gray-950/70 flex items-center justify-between gap-2 flex-wrap">
-                <div class="flex items-center gap-1.5">
-                  <button type="button" onclick="assistantPdfPrevPage()" class="px-2 py-1.5 rounded-md bg-gray-800 border border-gray-700 text-gray-200 hover:bg-gray-700" title="Halaman sebelumnya"><i data-lucide="chevron-left" class="w-3.5 h-3.5"></i></button>
-                  <input id="assistant-pdf-page-number" type="number" min="1" value="1" onchange="assistantPdfGoToPage(this.value)" class="w-12 bg-gray-900 border border-gray-700 rounded-md px-1.5 py-1.5 text-center text-[11px] text-white">
-                  <span class="text-[10px] text-gray-500">/ <span id="assistant-pdf-page-count">0</span></span>
-                  <button type="button" onclick="assistantPdfNextPage()" class="px-2 py-1.5 rounded-md bg-gray-800 border border-gray-700 text-gray-200 hover:bg-gray-700" title="Halaman berikutnya"><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>
+            <section id="assistant-pdf-viewer-pane" class="min-w-0 min-h-0 flex flex-col">
+              <div id="assistant-pdf-toolbar" class="assistant-pdf-toolbar shrink-0" aria-label="Kontrol dokumen PDF">
+                <div id="assistant-pdf-file-list" class="assistant-pdf-file-picker" aria-label="Pilih PDF tersimpan">
+                  <div class="text-[11px] text-gray-500 text-center py-2">Memuat PDF...</div>
                 </div>
-                <div class="flex items-center gap-1.5">
-                  <button type="button" onclick="assistantPdfZoom(-0.15)" class="px-2 py-1.5 rounded-md bg-gray-800 border border-gray-700 text-gray-200 hover:bg-gray-700" title="Perkecil"><i data-lucide="zoom-out" class="w-3.5 h-3.5"></i></button>
-                  <span id="assistant-pdf-zoom-label" class="text-[10px] text-gray-400 min-w-10 text-center">100%</span>
-                  <button type="button" onclick="assistantPdfZoom(0.15)" class="px-2 py-1.5 rounded-md bg-gray-800 border border-gray-700 text-gray-200 hover:bg-gray-700" title="Perbesar"><i data-lucide="zoom-in" class="w-3.5 h-3.5"></i></button>
+                <span id="assistant-pdf-file-count" class="assistant-pdf-file-count">0 PDF</span>
+                <label for="assistant-pdf-file" class="assistant-pdf-upload-button shrink-0 cursor-pointer inline-flex items-center gap-1.5">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>Upload</span>
+                  <input id="assistant-pdf-file" type="file" accept="application/pdf,.pdf" class="hidden" onchange="assistantPdfUpload(event)">
+                </label>
+                <div class="assistant-pdf-control-group" aria-label="Navigasi halaman">
+                  <button type="button" onclick="assistantPdfPrevPage()" class="assistant-pdf-control-button" title="Halaman sebelumnya" aria-label="Halaman sebelumnya"><i data-lucide="chevron-left" class="w-3.5 h-3.5"></i></button>
+                  <input id="assistant-pdf-page-number" type="number" min="1" value="1" onchange="assistantPdfGoToPage(this.value)" aria-label="Nomor halaman">
+                  <span class="assistant-pdf-page-total">/<span id="assistant-pdf-page-count">0</span></span>
+                  <button type="button" onclick="assistantPdfNextPage()" class="assistant-pdf-control-button" title="Halaman berikutnya" aria-label="Halaman berikutnya"><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>
                 </div>
+                <div class="assistant-pdf-control-group assistant-pdf-zoom-group" aria-label="Pengaturan zoom">
+                  <button type="button" onclick="assistantPdfZoom(-0.15)" class="assistant-pdf-control-button" title="Perkecil" aria-label="Perkecil"><i data-lucide="zoom-out" class="w-3.5 h-3.5"></i></button>
+                  <span id="assistant-pdf-zoom-label" class="assistant-pdf-zoom-label">100%</span>
+                  <button type="button" onclick="assistantPdfZoom(0.15)" class="assistant-pdf-control-button" title="Perbesar" aria-label="Perbesar"><i data-lucide="zoom-in" class="w-3.5 h-3.5"></i></button>
+                </div>
+                <details class="assistant-pdf-storage-details">
+                  <summary title="Informasi penyimpanan" aria-label="Informasi penyimpanan"><i data-lucide="info" class="w-4 h-4"></i></summary>
+                  <div class="assistant-pdf-storage-popover">
+                    <strong>Penyimpanan perangkat</strong>
+                    <span id="assistant-pdf-storage-info">Penyimpanan lokal</span>
+                    <p>PDF disimpan di perangkat ini, bukan di cloud. Simpan cadangan sebelum menghapus data aplikasi atau browser.</p>
+                  </div>
+                </details>
               </div>
-              <div id="assistant-pdf-canvas-wrap" class="flex-1 min-h-0 overflow-auto bg-gray-950 p-3">
+              <div id="assistant-pdf-canvas-wrap" class="flex-1 min-h-0 overflow-auto">
                 <div id="assistant-pdf-placeholder" class="h-full min-h-40 flex flex-col items-center justify-center gap-2 text-center text-gray-500 px-5">
                   <i data-lucide="file-pdf" class="w-10 h-10 text-rose-400/70"></i>
                   <div class="text-sm font-semibold text-gray-300">Belum ada PDF dibuka</div>
-                  <div class="text-[11px] leading-relaxed">Pilih dokumen dari perpustakaan atau unggah PDF baru.</div>
+                  <div class="text-[11px] leading-relaxed">Pilih dokumen dari daftar atau unggah materi baru.</div>
                 </div>
                 <canvas id="assistant-pdf-canvas" class="hidden mx-auto bg-white shadow-xl"></canvas>
               </div>
-              <div id="assistant-pdf-status" class="shrink-0 px-3 py-2 border-t border-gray-800 text-[10px] text-gray-500">PDF tersimpan hanya di tablet/perangkat ini.</div>
+              <div id="assistant-pdf-status" class="shrink-0 px-3 py-2 text-[10px] text-gray-500">PDF tersimpan hanya di tablet/perangkat ini.</div>
             </section>
             <div id="assistant-pdf-bible-host" class="min-w-0 min-h-0 flex flex-col overflow-hidden"></div>
           </div>
