@@ -274,3 +274,115 @@
 
 @supports (height: 100dvh) { #assistant-bible-navigation { max-height: min(44dvh, 360px); } }
 
+
+
+/* Ruang Materi PDF + Alkitab WL/Pengkhotbah */
+#assistant-bible-home,
+#assistant-pdf-bible-host,
+#assistant-panel-pdf,
+#assistant-pdf-split,
+#assistant-pdf-viewer-pane {
+    min-width: 0;
+    min-height: 0;
+}
+#assistant-panel-pdf {
+    flex: 1 1 0%;
+    overflow: hidden;
+}
+#assistant-pdf-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    height: 100%;
+    overflow: hidden;
+}
+#assistant-pdf-file-list { scrollbar-width: thin; }
+.assistant-pdf-file-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    padding: 7px 9px;
+    border: 1px solid rgb(55 65 81);
+    border-radius: 8px;
+    background: rgb(17 24 39 / 0.78);
+}
+.assistant-pdf-file-row.is-active {
+    border-color: rgb(14 165 233);
+    background: rgb(8 47 73 / 0.45);
+}
+.assistant-pdf-file-open {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+    color: rgb(229 231 235);
+    text-align: left;
+    font-size: 11px;
+}
+.assistant-pdf-file-open span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#assistant-pdf-canvas-wrap {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+#assistant-pdf-canvas {
+    display: block;
+    max-width: none;
+    height: auto;
+}
+@media (max-width: 900px) and (orientation: portrait) {
+    #assistant-pdf-split {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(280px, 0.95fr) minmax(340px, 1.05fr);
+        overflow-y: auto;
+    }
+    #assistant-pdf-viewer-pane,
+    #assistant-pdf-bible-host {
+        min-height: 0;
+        height: 100%;
+    }
+    #assistant-pdf-bible-host { border-top: 1px solid rgb(55 65 81); }
+}
+
+
+/* WL/Pengkhotbah: drawer overlays the work area and never steals width from lyrics/PDF. */
+#assistant-workspace > div.flex-1 { position: relative; }
+#assistant-menu-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    background: rgba(0, 0, 0, 0.62);
+    backdrop-filter: blur(2px);
+}
+#assistant-workspace-nav {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 60;
+    width: min(82vw, 300px);
+    max-width: calc(100% - 40px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    transform: translateX(-105%);
+    transition: transform 180ms ease;
+    box-shadow: 18px 0 40px rgba(0, 0, 0, 0.35);
+    border-right: 1px solid rgb(55 65 81);
+    -webkit-overflow-scrolling: touch;
+}
+#assistant-workspace-nav.is-open { transform: translateX(0); }
+#assistant-workspace-nav .grid { grid-template-columns: minmax(0, 1fr) !important; }
+#assistant-workspace-nav button { min-height: 48px; touch-action: manipulation; }
+#assistant-menu-toggle { min-width: 44px; min-height: 44px; justify-content: center; touch-action: manipulation; }
+#assistant-pdf-split { overscroll-behavior: contain; }
+@media (prefers-reduced-motion: reduce) {
+    #assistant-workspace-nav { transition: none; }
+}

@@ -113,21 +113,73 @@ function enterAppMode(mode) {
     if (window.lucide) lucide.createIcons();
 }
 
+function toggleAssistantMenu(forceOpen) {
+    const nav = document.getElementById('assistant-workspace-nav');
+    const backdrop = document.getElementById('assistant-menu-backdrop');
+    const button = document.getElementById('assistant-menu-toggle');
+    const icon = document.getElementById('assistant-menu-icon');
+    if (!nav || !backdrop) return;
+
+    const shouldOpen = typeof forceOpen === 'boolean'
+        ? forceOpen
+        : !nav.classList.contains('is-open');
+    nav.classList.toggle('is-open', shouldOpen);
+    backdrop.classList.toggle('hidden', !shouldOpen);
+    if (button) {
+        button.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+        button.setAttribute('aria-label', shouldOpen ? 'Tutup menu ruang kerja' : 'Buka menu ruang kerja');
+    }
+    if (icon) icon.setAttribute('data-lucide', shouldOpen ? 'x' : 'menu');
+    if (window.lucide) window.lucide.createIcons();
+}
+
+function closeAssistantMenuOnEscape(event) {
+    if (event.key !== 'Escape') return;
+    const nav = document.getElementById('assistant-workspace-nav');
+    if (nav && nav.classList.contains('is-open')) toggleAssistantMenu(false);
+}
+
+window.addEventListener('keydown', closeAssistantMenuOnEscape);
+
 function switchAssistantTab(tab) {
-    const selected = tab === 'bible' ? 'bible' : 'lyrics';
+    const selected = tab === 'pdf' ? 'pdf' : (tab === 'bible' ? 'bible' : 'lyrics');
+    toggleAssistantMenu(false);
     const lyricsPanel = document.getElementById('assistant-panel-lyrics');
+    const bibleHome = document.getElementById('assistant-bible-home');
     const biblePanel = document.getElementById('assistant-panel-bible');
+    const pdfPanel = document.getElementById('assistant-panel-pdf');
+    const pdfBibleHost = document.getElementById('assistant-pdf-bible-host');
     const lyricsButton = document.getElementById('assistant-tab-lyrics');
     const bibleButton = document.getElementById('assistant-tab-bible');
+    const pdfButton = document.getElementById('assistant-tab-pdf');
+
+    if (selected === 'pdf') {
+        if (biblePanel && pdfBibleHost && biblePanel.parentElement !== pdfBibleHost) pdfBibleHost.appendChild(biblePanel);
+        bibleHome?.classList.add('hidden');
+        biblePanel?.classList.remove('hidden');
+        pdfPanel?.classList.remove('hidden');
+        pdfPanel?.classList.add('flex');
+    } else {
+        if (biblePanel && bibleHome && biblePanel.parentElement !== bibleHome) bibleHome.appendChild(biblePanel);
+        bibleHome?.classList.toggle('hidden', selected !== 'bible');
+        biblePanel?.classList.toggle('hidden', selected !== 'bible');
+        pdfPanel?.classList.add('hidden');
+        pdfPanel?.classList.remove('flex');
+    }
+
     lyricsPanel?.classList.toggle('hidden', selected !== 'lyrics');
-    biblePanel?.classList.toggle('hidden', selected !== 'bible');
     if (lyricsButton) lyricsButton.className = selected === 'lyrics'
         ? 'px-3 py-3 rounded-xl border border-emerald-800 bg-emerald-950/40 text-emerald-300 text-left flex items-center gap-3'
         : 'px-3 py-3 rounded-xl border border-gray-800 bg-gray-900 text-gray-400 hover:text-white hover:bg-gray-800 text-left flex items-center gap-3';
     if (bibleButton) bibleButton.className = selected === 'bible'
         ? 'px-3 py-3 rounded-xl border border-sky-800 bg-sky-950/40 text-sky-300 text-left flex items-center gap-3'
         : 'px-3 py-3 rounded-xl border border-gray-800 bg-gray-900 text-gray-400 hover:text-white hover:bg-gray-800 text-left flex items-center gap-3';
-    if (selected === 'bible') refreshAssistantBibleTranslations();
+    if (pdfButton) pdfButton.className = selected === 'pdf'
+        ? 'px-3 py-3 rounded-xl border border-rose-800 bg-rose-950/40 text-rose-300 text-left flex items-center gap-3'
+        : 'px-3 py-3 rounded-xl border border-gray-800 bg-gray-900 text-gray-400 hover:text-white hover:bg-gray-800 text-left flex items-center gap-3';
+
+    if (selected === 'bible' || selected === 'pdf') refreshAssistantBibleTranslations();
+    if (selected === 'pdf' && typeof loadAssistantPdfDocuments === 'function') loadAssistantPdfDocuments();
 }
 
 function updateConnectionStatusIndicator(isConnectedCloud) {

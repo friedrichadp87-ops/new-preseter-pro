@@ -191,7 +191,8 @@
   <!-- RUANG KERJA PRIBADI WL & PENGKHOTBAH: READ-ONLY, TIDAK MEMAKAI STATE OUTPUT LIVE -->
   <div id="assistant-workspace" class="hidden fixed inset-0 z-[130] bg-gray-950 text-gray-100 flex flex-col">
     <header class="shrink-0 h-16 px-4 md:px-6 border-b border-gray-800 bg-gray-900 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <button type="button" id="assistant-menu-toggle" onclick="toggleAssistantMenu()" aria-controls="assistant-workspace-nav" aria-expanded="false" aria-label="Buka menu ruang kerja" class="shrink-0 px-3 py-2 rounded-lg border border-gray-700 bg-gray-800 hover:bg-gray-700 text-gray-200 inline-flex items-center gap-2 text-xs font-semibold"><i id="assistant-menu-icon" data-lucide="menu" class="w-4 h-4"></i><span class="hidden sm:inline">Menu</span></button>
         <div class="w-9 h-9 rounded-lg bg-emerald-950 border border-emerald-800 text-emerald-400 flex items-center justify-center shrink-0"><i data-lucide="book-open" class="w-5 h-5"></i></div>
         <div class="min-w-0"><div class="font-bold text-sm text-white truncate">WebPresenter Pro</div><div class="text-[10px] text-emerald-400">Ruang WL & Pengkhotbah · Tampilan pribadi</div></div>
       </div>
@@ -200,12 +201,14 @@
         <button type="button" onclick="signOutUser()" title="Keluar" class="w-9 h-9 rounded-lg border border-gray-700 bg-gray-800 hover:bg-rose-950/50 hover:border-rose-800 text-gray-300 hover:text-rose-300 flex items-center justify-center"><i data-lucide="log-out" class="w-4 h-4"></i></button>
       </div>
     </header>
-    <div class="flex-1 min-h-0 flex flex-col md:flex-row">
-      <aside class="shrink-0 md:w-60 border-b md:border-b-0 md:border-r border-gray-800 bg-gray-900/70 p-3 md:p-4">
+    <div class="flex-1 min-h-0 flex flex-col relative overflow-hidden">
+      <div id="assistant-menu-backdrop" class="hidden" onclick="toggleAssistantMenu(false)" aria-hidden="true"></div>
+      <aside id="assistant-workspace-nav" class="shrink-0 border-r border-gray-800 bg-gray-900 p-3 md:p-4" aria-label="Menu ruang kerja">
         <div class="text-[10px] uppercase tracking-widest text-gray-500 font-bold px-2 mb-2 hidden md:block">Ruang kerja</div>
-        <div class="grid grid-cols-2 md:grid-cols-1 gap-2">
+        <div class="grid grid-cols-1 gap-2">
           <button type="button" id="assistant-tab-lyrics" onclick="switchAssistantTab('lyrics')" class="px-3 py-3 rounded-xl border border-emerald-800 bg-emerald-950/40 text-emerald-300 text-left flex items-center gap-3"><i data-lucide="music" class="w-5 h-5"></i><span><span class="block text-xs font-bold">Lirik Lagu</span><span class="block text-[10px] text-gray-500 mt-0.5">Playlist ibadah</span></span></button>
           <button type="button" id="assistant-tab-bible" onclick="switchAssistantTab('bible')" class="px-3 py-3 rounded-xl border border-gray-800 bg-gray-900 text-gray-400 hover:text-white hover:bg-gray-800 text-left flex items-center gap-3"><i data-lucide="book-open" class="w-5 h-5"></i><span><span class="block text-xs font-bold">Alkitab</span><span class="block text-[10px] text-gray-500 mt-0.5">Baca & cari ayat</span></span></button>
+          <button type="button" id="assistant-tab-pdf" onclick="switchAssistantTab('pdf')" class="px-3 py-3 rounded-xl border border-gray-800 bg-gray-900 text-gray-400 hover:text-white hover:bg-gray-800 text-left flex items-center gap-3"><i data-lucide="file-text" class="w-5 h-5"></i><span><span class="block text-xs font-bold">Materi PDF</span><span class="block text-[10px] text-gray-500 mt-0.5">PDF & Alkitab bersama</span></span></button>
         </div>
         <div id="assistant-mode-note" class="hidden md:block mt-6 p-3 rounded-xl border border-gray-800 bg-gray-950/70">
           <div class="text-[10px] text-gray-500 uppercase tracking-wider font-bold">Mode pribadi</div>
@@ -235,6 +238,7 @@
           </div>
         </section>
 
+        <div id="assistant-bible-home" class="hidden h-full min-h-0 flex flex-col">
         <!-- Panel Alkitab -->
         <section id="assistant-panel-bible" class="hidden h-full flex flex-col">
           <div class="px-4 md:px-6 py-4 border-b border-gray-800 bg-gray-950/80">
@@ -281,6 +285,56 @@
           </div>
           <div id="assistant-bible-results" class="flex-1 min-h-0 overflow-y-auto px-4 md:px-6 py-4">
             <div class="text-sm text-gray-500 text-center py-10">Pilih Perjanjian Lama atau Perjanjian Baru untuk mulai membaca.</div>
+          </div>
+        </section>
+        </div>
+
+        <!-- Ruang Materi PDF + pembaca Alkitab yang sama (DOM Alkitab dipindahkan, bukan digandakan). -->
+        <section id="assistant-panel-pdf" class="hidden h-full min-h-0 flex-col">
+          <div class="shrink-0 px-4 md:px-5 py-3 border-b border-gray-800 bg-gray-950/80 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <h2 class="text-sm md:text-base font-bold text-white">Materi PDF & Alkitab</h2>
+              <p class="text-[10px] text-gray-500 mt-1">Buka bahan pelayanan di satu sisi dan Alkitab di sisi lainnya.</p>
+            </div>
+            <label for="assistant-pdf-file" class="shrink-0 cursor-pointer px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-semibold inline-flex items-center gap-2">
+              <i data-lucide="upload" class="w-4 h-4"></i><span>Upload PDF</span>
+              <input id="assistant-pdf-file" type="file" accept="application/pdf,.pdf" class="hidden" onchange="assistantPdfUpload(event)">
+            </label>
+          </div>
+          <div id="assistant-pdf-split" class="flex-1 min-h-0">
+            <section id="assistant-pdf-viewer-pane" class="min-w-0 min-h-0 flex flex-col border-b lg:border-b-0 lg:border-r border-gray-800">
+              <div class="shrink-0 px-3 py-2 border-b border-gray-800 bg-gray-900/70 flex items-center justify-between gap-2">
+                <span class="text-[11px] font-bold text-gray-300">PDF tersimpan di perangkat ini</span>
+                <span id="assistant-pdf-file-count" class="text-[10px] text-gray-500">0 PDF</span>
+                <span id="assistant-pdf-storage-info" class="text-[9px] text-gray-500">Penyimpanan lokal</span>
+              </div>
+              <div id="assistant-pdf-file-list" class="shrink-0 max-h-28 overflow-x-auto overflow-y-auto p-2 border-b border-gray-800 flex flex-col gap-1">
+                <div class="text-[11px] text-gray-500 text-center py-3">Membuka penyimpanan PDF lokal...</div>
+              </div>
+              <div class="shrink-0 px-3 py-2 border-b border-gray-800 bg-gray-950/70 flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="assistantPdfPrevPage()" class="px-2 py-1.5 rounded-md bg-gray-800 border border-gray-700 text-gray-200 hover:bg-gray-700" title="Halaman sebelumnya"><i data-lucide="chevron-left" class="w-3.5 h-3.5"></i></button>
+                  <input id="assistant-pdf-page-number" type="number" min="1" value="1" onchange="assistantPdfGoToPage(this.value)" class="w-12 bg-gray-900 border border-gray-700 rounded-md px-1.5 py-1.5 text-center text-[11px] text-white">
+                  <span class="text-[10px] text-gray-500">/ <span id="assistant-pdf-page-count">0</span></span>
+                  <button type="button" onclick="assistantPdfNextPage()" class="px-2 py-1.5 rounded-md bg-gray-800 border border-gray-700 text-gray-200 hover:bg-gray-700" title="Halaman berikutnya"><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="assistantPdfZoom(-0.15)" class="px-2 py-1.5 rounded-md bg-gray-800 border border-gray-700 text-gray-200 hover:bg-gray-700" title="Perkecil"><i data-lucide="zoom-out" class="w-3.5 h-3.5"></i></button>
+                  <span id="assistant-pdf-zoom-label" class="text-[10px] text-gray-400 min-w-10 text-center">100%</span>
+                  <button type="button" onclick="assistantPdfZoom(0.15)" class="px-2 py-1.5 rounded-md bg-gray-800 border border-gray-700 text-gray-200 hover:bg-gray-700" title="Perbesar"><i data-lucide="zoom-in" class="w-3.5 h-3.5"></i></button>
+                </div>
+              </div>
+              <div id="assistant-pdf-canvas-wrap" class="flex-1 min-h-0 overflow-auto bg-gray-950 p-3">
+                <div id="assistant-pdf-placeholder" class="h-full min-h-40 flex flex-col items-center justify-center gap-2 text-center text-gray-500 px-5">
+                  <i data-lucide="file-pdf" class="w-10 h-10 text-rose-400/70"></i>
+                  <div class="text-sm font-semibold text-gray-300">Belum ada PDF dibuka</div>
+                  <div class="text-[11px] leading-relaxed">Pilih dokumen dari perpustakaan atau unggah PDF baru.</div>
+                </div>
+                <canvas id="assistant-pdf-canvas" class="hidden mx-auto bg-white shadow-xl"></canvas>
+              </div>
+              <div id="assistant-pdf-status" class="shrink-0 px-3 py-2 border-t border-gray-800 text-[10px] text-gray-500">PDF tersimpan hanya di tablet/perangkat ini.</div>
+            </section>
+            <div id="assistant-pdf-bible-host" class="min-w-0 min-h-0 flex flex-col overflow-hidden"></div>
           </div>
         </section>
       </main>
@@ -931,6 +985,9 @@
    </div>
   </div>
 
+  <!-- PDF.js pinned classic build; worker version must match the library version. -->
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+
   <!-- Skrip aplikasi klasik berurutan; fungsi global tetap kompatibel dengan atribut inline. -->
   <script src="./js/state.js"></script>
   <script src="./js/auth.js"></script>
@@ -940,6 +997,7 @@
   <script src="./js/media.js"></script>
   <script src="./js/outputs.js"></script>
   <script src="./js/main.js"></script>
+  <script src="./js/assistant-pdf.js"></script>
 
   <!-- Helper OBS asli dipertahankan; akan dipindahkan ke modul outputs.js pada tahap pemecahan JS. -->
   <script>
