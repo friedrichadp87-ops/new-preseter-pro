@@ -192,7 +192,8 @@
   <!-- RUANG KERJA PRIBADI WL & PENGKHOTBAH: READ-ONLY, TIDAK MEMAKAI STATE OUTPUT LIVE -->
   <div id="assistant-workspace" class="hidden fixed inset-0 z-[130] bg-gray-950 text-gray-100 flex flex-col">
     <header class="shrink-0 h-16 px-4 md:px-6 border-b border-gray-800 bg-gray-900 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <button type="button" id="assistant-menu-toggle" onclick="toggleAssistantMenu()" aria-controls="assistant-workspace-nav" aria-expanded="false" aria-label="Buka menu ruang kerja" class="shrink-0 px-3 py-2 rounded-lg border border-gray-700 bg-gray-800 hover:bg-gray-700 text-gray-200 inline-flex items-center gap-2 text-xs font-semibold"><i id="assistant-menu-icon" data-lucide="menu" class="w-4 h-4"></i><span class="hidden sm:inline">Menu</span></button>
         <div class="w-9 h-9 rounded-lg bg-emerald-950 border border-emerald-800 text-emerald-400 flex items-center justify-center shrink-0"><i data-lucide="book-open" class="w-5 h-5"></i></div>
         <div class="min-w-0"><div class="font-bold text-sm text-white truncate">WebPresenter Pro</div><div class="text-[10px] text-emerald-400">Ruang WL & Pengkhotbah · Tampilan pribadi</div></div>
       </div>
@@ -201,10 +202,11 @@
         <button type="button" onclick="signOutUser()" title="Keluar" class="w-9 h-9 rounded-lg border border-gray-700 bg-gray-800 hover:bg-rose-950/50 hover:border-rose-800 text-gray-300 hover:text-rose-300 flex items-center justify-center"><i data-lucide="log-out" class="w-4 h-4"></i></button>
       </div>
     </header>
-    <div class="flex-1 min-h-0 flex flex-col md:flex-row">
-      <aside class="shrink-0 md:w-60 border-b md:border-b-0 md:border-r border-gray-800 bg-gray-900/70 p-3 md:p-4">
+    <div class="flex-1 min-h-0 flex flex-col relative overflow-hidden">
+      <div id="assistant-menu-backdrop" class="hidden" onclick="toggleAssistantMenu(false)" aria-hidden="true"></div>
+      <aside id="assistant-workspace-nav" class="shrink-0 border-r border-gray-800 bg-gray-900 p-3 md:p-4" aria-label="Menu ruang kerja">
         <div class="text-[10px] uppercase tracking-widest text-gray-500 font-bold px-2 mb-2 hidden md:block">Ruang kerja</div>
-        <div class="grid grid-cols-3 md:grid-cols-1 gap-2">
+        <div class="grid grid-cols-1 gap-2">
           <button type="button" id="assistant-tab-lyrics" onclick="switchAssistantTab('lyrics')" class="px-3 py-3 rounded-xl border border-emerald-800 bg-emerald-950/40 text-emerald-300 text-left flex items-center gap-3"><i data-lucide="music" class="w-5 h-5"></i><span><span class="block text-xs font-bold">Lirik Lagu</span><span class="block text-[10px] text-gray-500 mt-0.5">Playlist ibadah</span></span></button>
           <button type="button" id="assistant-tab-bible" onclick="switchAssistantTab('bible')" class="px-3 py-3 rounded-xl border border-gray-800 bg-gray-900 text-gray-400 hover:text-white hover:bg-gray-800 text-left flex items-center gap-3"><i data-lucide="book-open" class="w-5 h-5"></i><span><span class="block text-xs font-bold">Alkitab</span><span class="block text-[10px] text-gray-500 mt-0.5">Baca & cari ayat</span></span></button>
           <button type="button" id="assistant-tab-pdf" onclick="switchAssistantTab('pdf')" class="px-3 py-3 rounded-xl border border-gray-800 bg-gray-900 text-gray-400 hover:text-white hover:bg-gray-800 text-left flex items-center gap-3"><i data-lucide="file-text" class="w-5 h-5"></i><span><span class="block text-xs font-bold">Materi PDF</span><span class="block text-[10px] text-gray-500 mt-0.5">PDF & Alkitab bersama</span></span></button>
@@ -995,6 +997,7 @@
   <script src="./js/media.js"></script>
   <script src="./js/outputs.js"></script>
   <script src="./js/main.js"></script>
+  <script src="./js/assistant-pdf.js"></script>
 
   <!-- Helper OBS asli dipertahankan; akan dipindahkan ke modul outputs.js pada tahap pemecahan JS. -->
   <script>
