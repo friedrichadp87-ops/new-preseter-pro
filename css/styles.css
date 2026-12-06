@@ -386,3 +386,572 @@
 @media (prefers-reduced-motion: reduce) {
     #assistant-workspace-nav { transition: none; }
 }
+
+
+/* --------------------------------------------------------------------------
+   EDITORIAL READING DESK — PDF + Alkitab
+   Scoped to the WL/Pengkhotbah PDF workspace; live operator screens unchanged.
+   -------------------------------------------------------------------------- */
+.assistant-editorial-theme {
+    --reader-bg: #0f0f11;
+    --reader-surface: #161618;
+    --reader-raised: #202024;
+    --reader-raised-hover: #29292e;
+    --reader-text: #e4e4e7;
+    --reader-muted: #929298;
+    --reader-accent: #b8a27c;
+    --reader-divider: rgba(255, 255, 255, 0.055);
+    color: var(--reader-text);
+    background: var(--reader-bg);
+    font-family: 'Plus Jakarta Sans', sans-serif;
+}
+.assistant-editorial-theme,
+.assistant-editorial-theme * {
+    box-sizing: border-box;
+}
+.assistant-editorial-heading {
+    min-height: 42px;
+    background: var(--reader-bg);
+    border-bottom: 1px solid var(--reader-divider);
+}
+.assistant-editorial-kicker {
+    color: var(--reader-accent);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .16em;
+    white-space: nowrap;
+}
+.assistant-editorial-context {
+    color: #68686f;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: .12em;
+}
+.assistant-editorial-theme #assistant-pdf-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1px;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--reader-divider);
+}
+.assistant-editorial-theme #assistant-pdf-viewer-pane,
+.assistant-editorial-theme #assistant-pdf-bible-host {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--reader-surface);
+}
+.assistant-editorial-theme #assistant-pdf-viewer-pane {
+    border: 0 !important;
+}
+.assistant-editorial-theme #assistant-pdf-toolbar {
+    position: relative;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 52px;
+    padding: 7px 9px;
+    overflow-x: auto;
+    overflow-y: visible;
+    white-space: nowrap;
+    background: #1b1b1e;
+    border: 0;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+.assistant-editorial-theme #assistant-pdf-toolbar::-webkit-scrollbar,
+.assistant-editorial-theme #assistant-pdf-file-list::-webkit-scrollbar {
+    display: none;
+}
+.assistant-editorial-theme #assistant-pdf-file-list {
+    display: flex;
+    align-items: center;
+    flex: 1 1 125px;
+    gap: 5px;
+    width: auto;
+    min-width: 78px;
+    max-width: 190px;
+    max-height: none;
+    padding: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border: 0;
+    background: transparent;
+    scrollbar-width: none;
+}
+.assistant-editorial-theme .assistant-pdf-file-row {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 4px;
+    width: auto;
+    min-width: 112px;
+    max-width: 178px;
+    padding: 4px 5px 4px 7px;
+    border: 0;
+    border-radius: 7px;
+    background: #252529;
+    transition: background .16s ease;
+}
+.assistant-editorial-theme .assistant-pdf-file-row:hover {
+    background: #303035;
+}
+.assistant-editorial-theme .assistant-pdf-file-row.is-active {
+    background: rgba(184, 162, 124, .16);
+    box-shadow: inset 0 0 0 1px rgba(184, 162, 124, .28);
+}
+.assistant-editorial-theme .assistant-pdf-file-open {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    gap: 5px;
+    min-width: 0;
+    color: #dedee2;
+    font-size: 10px;
+    font-weight: 500;
+}
+.assistant-editorial-theme .assistant-pdf-file-open > span:nth-child(2) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.assistant-editorial-theme .assistant-pdf-file-open > span:nth-child(3) {
+    display: none;
+}
+.assistant-editorial-theme .assistant-pdf-file-row > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: #85858d;
+}
+.assistant-editorial-theme .assistant-pdf-file-row > button:hover {
+    background: rgba(255, 255, 255, .08);
+    color: var(--reader-text);
+}
+.assistant-editorial-theme .assistant-pdf-file-count {
+    flex: 0 0 auto;
+    color: #77777f;
+    font-size: 9px;
+    font-variant-numeric: tabular-nums;
+}
+.assistant-editorial-theme .assistant-pdf-upload-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 7px;
+    background: #b8a27c;
+    color: #171614;
+    font-size: 10px;
+    font-weight: 700;
+    transition: background .16s ease, transform .16s ease;
+}
+.assistant-editorial-theme .assistant-pdf-upload-button:hover {
+    background: #c7b18b;
+}
+.assistant-editorial-theme .assistant-pdf-upload-button:active {
+    transform: translateY(1px);
+}
+.assistant-editorial-theme .assistant-pdf-control-group {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 2px;
+    min-height: 30px;
+    padding-left: 5px;
+    border-left: 1px solid var(--reader-divider);
+}
+.assistant-editorial-theme .assistant-pdf-control-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 27px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #a7a7ae;
+    touch-action: manipulation;
+}
+.assistant-editorial-theme .assistant-pdf-control-button:hover {
+    background: var(--reader-raised-hover);
+    color: #f4f4f5;
+}
+.assistant-editorial-theme #assistant-pdf-page-number {
+    width: 31px;
+    height: 27px;
+    padding: 0 2px;
+    border: 0;
+    border-radius: 5px;
+    outline: none;
+    background: #29292e;
+    color: #e4e4e7;
+    text-align: center;
+    font: 600 10px/1 'Plus Jakarta Sans', sans-serif;
+    font-variant-numeric: tabular-nums;
+    appearance: textfield;
+    -moz-appearance: textfield;
+}
+.assistant-editorial-theme #assistant-pdf-page-number::-webkit-inner-spin-button,
+.assistant-editorial-theme #assistant-pdf-page-number::-webkit-outer-spin-button {
+    margin: 0;
+    -webkit-appearance: none;
+}
+.assistant-editorial-theme .assistant-pdf-page-total,
+.assistant-editorial-theme .assistant-pdf-zoom-label {
+    color: #929298;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+}
+.assistant-editorial-theme .assistant-pdf-zoom-label {
+    min-width: 32px;
+    text-align: center;
+}
+.assistant-editorial-theme .assistant-pdf-storage-details {
+    position: relative;
+    flex: 0 0 auto;
+    margin-left: auto;
+}
+.assistant-editorial-theme .assistant-pdf-storage-details > summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    color: #85858d;
+    cursor: pointer;
+    list-style: none;
+}
+.assistant-editorial-theme .assistant-pdf-storage-details > summary::-webkit-details-marker {
+    display: none;
+}
+.assistant-editorial-theme .assistant-pdf-storage-details > summary:hover,
+.assistant-editorial-theme .assistant-pdf-storage-details[open] > summary {
+    background: #29292e;
+    color: var(--reader-accent);
+}
+.assistant-editorial-theme .assistant-pdf-storage-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    width: min(270px, 72vw);
+    padding: 13px 14px;
+    border: 1px solid rgba(255, 255, 255, .09);
+    border-radius: 10px;
+    background: #222225;
+    color: #d4d4d8;
+    white-space: normal;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, .4);
+    font-size: 10px;
+    line-height: 1.6;
+}
+.assistant-editorial-theme .assistant-pdf-storage-popover strong {
+    color: #f4f4f5;
+    font-size: 11px;
+}
+.assistant-editorial-theme .assistant-pdf-storage-popover span {
+    color: var(--reader-accent);
+    font-variant-numeric: tabular-nums;
+}
+.assistant-editorial-theme .assistant-pdf-storage-popover p {
+    margin: 0;
+    color: #929298;
+}
+.assistant-editorial-theme #assistant-pdf-canvas-wrap {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 18px 12px 28px;
+    overflow: auto;
+    background: #101012;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+.assistant-editorial-theme #assistant-pdf-canvas {
+    display: block;
+    max-width: none;
+    height: auto;
+    background: #fff;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, .38);
+}
+.assistant-editorial-theme #assistant-pdf-placeholder {
+    min-height: 220px;
+    color: #77777f;
+}
+.assistant-editorial-theme #assistant-pdf-placeholder i {
+    color: #b8a27c;
+    opacity: .72;
+}
+.assistant-editorial-theme #assistant-pdf-placeholder div:nth-of-type(1) {
+    color: #e4e4e7;
+    font-size: 13px;
+    font-weight: 600;
+}
+.assistant-editorial-theme #assistant-pdf-status {
+    min-height: 27px;
+    padding: 6px 12px;
+    border: 0;
+    background: #171719;
+    color: #85858d;
+    font-size: 9px;
+    line-height: 1.5;
+}
+
+/* Bible reader shares the same toolbar baseline and surface rhythm. */
+.assistant-editorial-theme #assistant-pdf-bible-host,
+.assistant-editorial-theme #assistant-panel-bible {
+    background: var(--reader-surface);
+    color: var(--reader-text);
+}
+.assistant-editorial-theme #assistant-pdf-bible-host #assistant-panel-bible {
+    height: 100%;
+    min-height: 0;
+    border: 0;
+}
+.assistant-editorial-theme #assistant-pdf-bible-host #assistant-panel-bible > div:first-child {
+    display: none !important;
+}
+.assistant-editorial-theme #assistant-pdf-bible-host #assistant-panel-bible > div:nth-child(2) {
+    display: grid;
+    grid-template-columns: minmax(108px, .78fr) minmax(130px, 1.22fr);
+    align-items: center;
+    gap: 8px;
+    min-height: 52px;
+    padding: 7px 10px;
+    border: 0;
+    background: #1b1b1e;
+}
+.assistant-editorial-theme #assistant-bible-translation,
+.assistant-editorial-theme #assistant-bible-search {
+    width: 100%;
+    min-width: 0;
+    height: 34px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 7px;
+    outline: none;
+    background: #29292e;
+    color: #e4e4e7;
+    font: 500 10px/1.2 'Plus Jakarta Sans', sans-serif;
+    box-shadow: none;
+}
+.assistant-editorial-theme #assistant-bible-translation:focus,
+.assistant-editorial-theme #assistant-bible-search:focus {
+    box-shadow: inset 0 0 0 1px rgba(184, 162, 124, .7);
+}
+.assistant-editorial-theme #assistant-bible-search::placeholder {
+    color: #77777f;
+}
+.assistant-editorial-theme #assistant-bible-status {
+    display: none !important;
+}
+.assistant-editorial-theme #assistant-bible-navigation {
+    flex: 0 1 auto !important;
+    max-height: min(38vh, 280px);
+    padding: 9px 12px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border: 0;
+    background: #18181b;
+    scrollbar-width: thin;
+    scrollbar-color: #45454b transparent;
+}
+.assistant-editorial-theme #assistant-bible-navigation:has(#assistant-bible-reader-step:not(.hidden)) {
+    max-height: 58px;
+    padding: 6px 12px;
+    overflow: hidden;
+}
+.assistant-editorial-theme #assistant-bible-reader-step h3 {
+    margin-top: 0;
+    color: #f0f0f1;
+    font-size: 15px;
+    font-weight: 600;
+}
+.assistant-editorial-theme #assistant-bible-reader-step button,
+.assistant-editorial-theme #assistant-bible-book-step button,
+.assistant-editorial-theme #assistant-bible-chapter-step button {
+    border: 0 !important;
+    border-radius: 8px;
+    background: #242428 !important;
+    color: #dedee2 !important;
+    box-shadow: none !important;
+}
+.assistant-editorial-theme #assistant-bible-reader-step button {
+    min-height: 32px;
+    padding: 6px 10px;
+    background: #29292e !important;
+    color: #b8a27c !important;
+}
+.assistant-editorial-theme #assistant-bible-books button {
+    min-height: 44px;
+    padding: 9px 11px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 600;
+}
+.assistant-editorial-theme #assistant-bible-books button:hover,
+.assistant-editorial-theme #assistant-bible-chapters button:hover {
+    background: #34343a !important;
+}
+.assistant-editorial-theme #assistant-bible-books button span + span {
+    margin-top: 3px;
+    color: #8e8e96;
+    font-size: 9px;
+}
+.assistant-editorial-theme #assistant-bible-chapters button {
+    min-width: 34px;
+    min-height: 34px;
+    font-size: 11px;
+    font-weight: 600;
+}
+.assistant-editorial-theme #assistant-bible-testament-step > div:first-child {
+    margin-bottom: 8px;
+    color: #a5a5ac;
+    font-size: 9px;
+    letter-spacing: .12em;
+}
+.assistant-editorial-theme #assistant-bible-testament-step button {
+    min-height: 82px;
+    padding: 13px 14px;
+    border: 0 !important;
+    border-radius: 9px;
+    background: #242428 !important;
+    box-shadow: none !important;
+}
+.assistant-editorial-theme #assistant-bible-testament-step button span:first-child {
+    color: var(--reader-accent) !important;
+}
+.assistant-editorial-theme #assistant-bible-testament-step button span:nth-child(2) {
+    color: #e4e4e7 !important;
+    font-size: 15px;
+    font-weight: 650;
+}
+.assistant-editorial-theme #assistant-bible-testament-step button span:nth-child(3) {
+    color: #93939b !important;
+    font-size: 10px;
+}
+.assistant-editorial-theme #assistant-bible-results {
+    display: block;
+    flex: 1 1 0%;
+    width: 100%;
+    height: 0;
+    min-height: 0;
+    max-height: 100%;
+    padding: 15px 18px calc(92px + env(safe-area-inset-bottom)) !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    background: #161618;
+    color: #e4e4e7;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+    scrollbar-width: thin;
+    scrollbar-color: #45454b transparent;
+}
+.assistant-editorial-theme #assistant-bible-results > div {
+    min-height: min-content;
+    padding-bottom: 12px;
+}
+.assistant-editorial-theme #assistant-bible-results .max-w-5xl {
+    max-width: 760px;
+    padding-bottom: 36px;
+}
+.assistant-editorial-theme #assistant-bible-results .divide-y > article {
+    padding: 11px 2px 12px;
+    border-top: 0 !important;
+    gap: 11px;
+}
+.assistant-editorial-theme #assistant-bible-results article > span:first-child {
+    display: block !important;
+    flex: 0 0 19px;
+    width: 19px;
+    min-width: 19px !important;
+    height: auto !important;
+    margin-top: 3px;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: var(--reader-accent) !important;
+    text-align: right;
+    font-size: 10px !important;
+    font-weight: 600 !important;
+    line-height: 1.8;
+    font-variant-numeric: tabular-nums;
+}
+.assistant-editorial-theme #assistant-bible-results article > p {
+    min-width: 0;
+    color: #e4e4e7 !important;
+    font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+    font-size: clamp(15px, 1.12vw, 18px) !important;
+    font-weight: 400 !important;
+    line-height: 1.82 !important;
+    letter-spacing: .005em;
+}
+.assistant-editorial-theme #assistant-bible-results .text-gray-400 {
+    color: #a1a1aa !important;
+}
+.assistant-editorial-theme #assistant-bible-results .text-right {
+    padding-top: 15px;
+    color: #87878f !important;
+    font-size: 9px;
+}
+
+/* Keep touch scrolling and reading margins reliable on portrait tablets. */
+@media (max-width: 900px) and (orientation: portrait) {
+    .assistant-editorial-theme #assistant-pdf-split {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(340px, .92fr) minmax(390px, 1.08fr);
+        overflow-x: hidden;
+        overflow-y: auto;
+    }
+    .assistant-editorial-theme #assistant-pdf-viewer-pane,
+    .assistant-editorial-theme #assistant-pdf-bible-host {
+        height: auto;
+        min-height: 0;
+        overflow: hidden;
+    }
+}
+@media (max-width: 680px) {
+    .assistant-editorial-theme #assistant-pdf-toolbar {
+        gap: 4px;
+        padding-right: 7px;
+        padding-left: 7px;
+    }
+    .assistant-editorial-theme #assistant-pdf-file-list {
+        max-width: 132px;
+    }
+    .assistant-editorial-theme .assistant-pdf-file-row {
+        min-width: 94px;
+    }
+    .assistant-editorial-theme .assistant-pdf-file-count {
+        display: none;
+    }
+    .assistant-editorial-theme #assistant-bible-results {
+        padding-right: 13px !important;
+        padding-left: 13px !important;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .assistant-editorial-theme * {
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+    }
+}
