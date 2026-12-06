@@ -18,7 +18,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-storage-compat.js"></script>
   
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght=300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./css/styles.css">
@@ -305,11 +304,12 @@
           <div id="assistant-pdf-split" class="flex-1 min-h-0">
             <section id="assistant-pdf-viewer-pane" class="min-w-0 min-h-0 flex flex-col border-b lg:border-b-0 lg:border-r border-gray-800">
               <div class="shrink-0 px-3 py-2 border-b border-gray-800 bg-gray-900/70 flex items-center justify-between gap-2">
-                <span class="text-[11px] font-bold text-gray-300">Perpustakaan dokumen</span>
+                <span class="text-[11px] font-bold text-gray-300">PDF tersimpan di perangkat ini</span>
                 <span id="assistant-pdf-file-count" class="text-[10px] text-gray-500">0 PDF</span>
+                <span id="assistant-pdf-storage-info" class="text-[9px] text-gray-500">Penyimpanan lokal</span>
               </div>
               <div id="assistant-pdf-file-list" class="shrink-0 max-h-28 overflow-x-auto overflow-y-auto p-2 border-b border-gray-800 flex flex-col gap-1">
-                <div class="text-[11px] text-gray-500 text-center py-3">Memuat daftar PDF...</div>
+                <div class="text-[11px] text-gray-500 text-center py-3">Membuka penyimpanan PDF lokal...</div>
               </div>
               <div class="shrink-0 px-3 py-2 border-b border-gray-800 bg-gray-950/70 flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-1.5">
@@ -332,7 +332,7 @@
                 </div>
                 <canvas id="assistant-pdf-canvas" class="hidden mx-auto bg-white shadow-xl"></canvas>
               </div>
-              <div id="assistant-pdf-status" class="shrink-0 px-3 py-2 border-t border-gray-800 text-[10px] text-gray-500">PDF tersimpan di Firebase Storage gereja Anda.</div>
+              <div id="assistant-pdf-status" class="shrink-0 px-3 py-2 border-t border-gray-800 text-[10px] text-gray-500">PDF tersimpan hanya di tablet/perangkat ini.</div>
             </section>
             <div id="assistant-pdf-bible-host" class="min-w-0 min-h-0 flex flex-col overflow-hidden"></div>
           </div>
