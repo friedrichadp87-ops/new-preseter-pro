@@ -182,8 +182,10 @@ async function openAssistantPdfDocument(file) {
     try {
         assistantPdfInitialize();
         assistantPdfSetStatus('Membuka ' + file.name + '...', '');
-        const url = await file.ref.getDownloadURL();
-        const loadingTask = window.pdfjsLib.getDocument({ url: url });
+        // Unduh langsung dengan Firebase SDK agar Security Rules tetap berlaku;
+        // file tidak diubah menjadi URL download token yang bisa dibagikan.
+        const bytes = await file.ref.getBytes(ASSISTANT_PDF_MAX_BYTES);
+        const loadingTask = window.pdfjsLib.getDocument({ data: bytes });
         const loadedPdf = await loadingTask.promise;
         if (assistantPdfRenderTask) {
             try { assistantPdfRenderTask.cancel(); } catch (_) {}
@@ -267,15 +269,6 @@ function assistantPdfZoom(delta) {
     if (!assistantPdfDocument) return;
     assistantPdfScale = Math.max(0.5, Math.min(2.5, assistantPdfScale + Number(delta || 0)));
     assistantPdfRenderPage().catch(error => assistantPdfSetStatus(error.message, 'error'));
-}
-async function assistantPdfOpenOriginal() {
-    if (!assistantPdfCurrentFile) return;
-    try {
-        const url = await assistantPdfCurrentFile.ref.getDownloadURL();
-        window.open(url, '_blank', 'noopener');
-    } catch (error) {
-        assistantPdfSetStatus('Link PDF tidak dapat dibuka: ' + error.message, 'error');
-    }
 }
 async function assistantPdfDeleteDocument(file) {
     if (!file || !file.ref || !currentUser || file.uploadedBy !== currentUser.uid) return;
