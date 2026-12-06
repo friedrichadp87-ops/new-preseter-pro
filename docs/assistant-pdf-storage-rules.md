@@ -41,3 +41,14 @@ Agar file hanya dapat dibaca oleh anggota gereja yang sama, tambahkan aturan ber
 4. File tidak dibuat publik. Pengguna harus login dan berasal dari gerejaId yang sama.
 5. Hanya pengunggah yang dapat menghapus dokumen miliknya sendiri.
 6. Jangan mengganti seluruh aturan Storage yang sudah ada tanpa memeriksa folder lain yang digunakan aplikasi.
+
+
+## Konfigurasi CORS untuk PDF.js
+
+Karena PDF.js membaca byte file langsung melalui Firebase SDK, bucket Cloud Storage perlu mengizinkan permintaan GET dari browser. Contoh konfigurasi CORS tersedia di docs/assistant-pdf-cors.json. CORS bukan pengganti autentikasi: pembacaan file tetap harus lolos aturan Storage di atas.
+
+Bucket aplikasi saat ini dikonfigurasi sebagai webpresenter-pro.firebasestorage.app. Jalankan dari Google Cloud Shell setelah file JSON diunggah ke sesi Cloud Shell:
+
+    gsutil cors set assistant-pdf-cors.json gs://webpresenter-pro.firebasestorage.app
+
+Setelah CORS diterapkan, muat ulang aplikasi. Bila bucket menggunakan nama berbeda di Firebase Console, pakai nama bucket yang tampil pada halaman Storage.
