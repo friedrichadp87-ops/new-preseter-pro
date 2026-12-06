@@ -274,3 +274,80 @@
 
 @supports (height: 100dvh) { #assistant-bible-navigation { max-height: min(44dvh, 360px); } }
 
+
+
+/* Ruang Materi PDF + Alkitab WL/Pengkhotbah */
+#assistant-bible-home,
+#assistant-pdf-bible-host,
+#assistant-panel-pdf,
+#assistant-pdf-split,
+#assistant-pdf-viewer-pane {
+    min-width: 0;
+    min-height: 0;
+}
+#assistant-panel-pdf {
+    flex: 1 1 0%;
+    overflow: hidden;
+}
+#assistant-pdf-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    height: 100%;
+    overflow: hidden;
+}
+#assistant-pdf-file-list { scrollbar-width: thin; }
+.assistant-pdf-file-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    padding: 7px 9px;
+    border: 1px solid rgb(55 65 81);
+    border-radius: 8px;
+    background: rgb(17 24 39 / 0.78);
+}
+.assistant-pdf-file-row.is-active {
+    border-color: rgb(14 165 233);
+    background: rgb(8 47 73 / 0.45);
+}
+.assistant-pdf-file-open {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+    color: rgb(229 231 235);
+    text-align: left;
+    font-size: 11px;
+}
+.assistant-pdf-file-open span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#assistant-pdf-canvas-wrap {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+#assistant-pdf-canvas {
+    display: block;
+    max-width: none;
+    height: auto;
+}
+@media (max-width: 1023px) {
+    #assistant-pdf-split {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(260px, 0.95fr) minmax(320px, 1.05fr);
+        overflow-y: auto;
+    }
+    #assistant-pdf-viewer-pane,
+    #assistant-pdf-bible-host {
+        min-height: 0;
+        height: 100%;
+    }
+    #assistant-pdf-bible-host { border-top: 1px solid rgb(55 65 81); }
+}
