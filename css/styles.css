@@ -1993,3 +1993,8 @@ body.wp-tutorial-guided #wp-tutorial-backdrop {
     #wp-tutorial-arrow-path { animation: none; }
     #wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-card { animation: none; }
 }
+
+
+/* Focus instruction is hidden during the welcome page and shown only in guided steps. */
+#wp-tutorial-focus-hint.hidden { display: none !important; }
+#wp-tutorial-focus-hint:not(.hidden) { display: flex; }
