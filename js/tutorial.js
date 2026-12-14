@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const TUTORIAL_VERSION = 'v2';
+    const TUTORIAL_VERSION = 'v3';
     const completedInMemory = new Set();
     let activeMode = '';
     let activeStepIndex = 0;
