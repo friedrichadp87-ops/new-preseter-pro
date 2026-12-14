@@ -1107,6 +1107,57 @@
    </div>
   </div>
 
+  <!-- PANDUAN AWAL WEBPRESENTER PRO -->
+  <div id="wp-tutorial-backdrop" class="hidden" aria-hidden="true"></div>
+  <div id="wp-tutorial-dialog" class="hidden" role="dialog" aria-modal="true" aria-labelledby="wp-tutorial-title" aria-describedby="wp-tutorial-description">
+    <section class="wp-tutorial-card">
+      <div class="wp-tutorial-top">
+        <div class="wp-tutorial-brand">
+          <span class="wp-tutorial-brand-mark" aria-hidden="true">▰</span>
+          <span>WEBPRESENTER <b>PRO</b></span>
+          <span class="wp-tutorial-label">PANDUAN PENGGUNA</span>
+        </div>
+        <div class="wp-tutorial-step-counter" id="wp-tutorial-step-counter">LANGKAH 1 DARI 11</div>
+      </div>
+
+      <div class="wp-tutorial-progress-track" aria-hidden="true">
+        <div id="wp-tutorial-progress" class="wp-tutorial-progress-fill"></div>
+      </div>
+
+      <div class="wp-tutorial-content">
+        <div class="wp-tutorial-icon-wrap" id="wp-tutorial-icon-wrap">
+          <i data-lucide="sparkles" class="w-6 h-6"></i>
+        </div>
+        <div class="wp-tutorial-eyebrow" id="wp-tutorial-category">PENGENALAN MODE</div>
+        <h2 id="wp-tutorial-title">Selamat datang di WebPresenter Pro</h2>
+        <p id="wp-tutorial-description">Mari mengenal ruang kerja Anda.</p>
+
+        <div class="wp-tutorial-location" id="wp-tutorial-location-wrap">
+          <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+          <span id="wp-tutorial-location">Lokasi menu</span>
+        </div>
+
+        <div class="wp-tutorial-points-wrap">
+          <div class="wp-tutorial-points-heading">YANG PERLU ANDA KETAHUI</div>
+          <ul id="wp-tutorial-points" class="wp-tutorial-points"></ul>
+        </div>
+
+        <div class="wp-tutorial-tip" id="wp-tutorial-tip-wrap">
+          <i data-lucide="lightbulb" class="w-4 h-4"></i>
+          <p id="wp-tutorial-tip"></p>
+        </div>
+      </div>
+
+      <div class="wp-tutorial-footer">
+        <button type="button" id="wp-tutorial-skip" class="wp-tutorial-skip">Lewati Tutorial <span>— saya ingin mencoba sendiri</span></button>
+        <div class="wp-tutorial-actions">
+          <button type="button" id="wp-tutorial-prev" class="wp-tutorial-prev" disabled>Kembali</button>
+          <button type="button" id="wp-tutorial-next" class="wp-tutorial-next">Lanjut ke Menu Berikutnya <i data-lucide="arrow-right" class="w-4 h-4"></i></button>
+        </div>
+      </div>
+    </section>
+  </div>
+
   <!-- PDF.js pinned classic build; worker version must match the library version. -->
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 
@@ -1120,6 +1171,7 @@
   <script src="./js/outputs.js"></script>
   <script src="./js/main.js"></script>
   <script src="./js/assistant-pdf.js"></script>
+  <script src="./js/tutorial.js"></script>
 
   <!-- Helper OBS asli dipertahankan; akan dipindahkan ke modul outputs.js pada tahap pemecahan JS. -->
   <script>
