@@ -404,6 +404,7 @@
         const outlines = getElement('wp-tutorial-spotlight-outlines');
         const arrow = getElement('wp-tutorial-arrow-path');
         const maskBase = getElement('wp-tutorial-mask-base');
+        const dimLayer = getElement('wp-tutorial-dim-layer');
         if (!backdrop || !svg || !card || !holes || !outlines || !arrow || !step.targets?.length) return;
 
         const found = step.targets
@@ -425,6 +426,10 @@
         if (maskBase) {
             maskBase.setAttribute('width', vw);
             maskBase.setAttribute('height', vh);
+        }
+        if (dimLayer) {
+            dimLayer.setAttribute('width', vw);
+            dimLayer.setAttribute('height', vh);
         }
 
         holes.replaceChildren();
