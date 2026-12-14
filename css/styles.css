@@ -1766,3 +1766,230 @@ body.wp-tutorial-open { overflow: hidden !important; }
 /* Keep the first-run dialog hidden until its guided flow is opened. */
 #wp-tutorial-dialog.hidden { display: none !important; }
 #wp-tutorial-dialog:not(.hidden) { display: flex; }
+
+
+/* ==========================================================
+   GUIDED SPOTLIGHT WALKTHROUGH — KEEP THE WORKSPACE VISIBLE
+   Step 1 remains a welcome screen. Following steps illuminate
+   the real menu/panel while keeping the rest of the workspace
+   visible behind a soft dim layer.
+   ========================================================== */
+#wp-tutorial-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 240;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    pointer-events: none;
+}
+#wp-tutorial-backdrop.hidden,
+#wp-tutorial-dialog.hidden {
+    display: none !important;
+}
+#wp-tutorial-spotlight-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+#wp-tutorial-spotlight-outlines rect {
+    filter: drop-shadow(0 0 5px rgba(255, 188, 117, .56));
+}
+#wp-tutorial-arrow-path {
+    filter: drop-shadow(0 0 6px rgba(255, 188, 117, .72));
+    animation: wpTutorialArrowPulse 1.8s ease-in-out infinite;
+}
+#wp-tutorial-dialog {
+    z-index: 241;
+}
+#wp-tutorial-dialog.wp-tutorial-intro {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    pointer-events: none;
+}
+#wp-tutorial-dialog.wp-tutorial-guided {
+    display: block;
+    padding: 0;
+    pointer-events: none;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-card {
+    position: fixed;
+    width: min(390px, calc(100vw - 32px));
+    max-width: 390px;
+    max-height: min(82vh, 700px);
+    max-height: min(82dvh, 700px);
+    pointer-events: auto;
+    border-color: rgba(255, 188, 117, .32);
+    border-radius: 18px;
+    box-shadow: 0 28px 85px rgba(0, 0, 0, .62), 0 0 0 1px rgba(255, 188, 117, .08);
+    animation: wpTutorialCalloutIn .2s ease-out both;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-top {
+    padding: 13px 16px 11px;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-content {
+    padding: 18px 19px 16px;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-icon-wrap {
+    width: 39px;
+    height: 39px;
+    margin-bottom: 12px;
+    border-radius: 11px;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-icon-wrap svg {
+    width: 19px;
+    height: 19px;
+}
+#wp-tutorial-dialog.wp-tutorial-guided #wp-tutorial-title {
+    font-size: clamp(19px, 2vw, 23px);
+}
+#wp-tutorial-dialog.wp-tutorial-guided #wp-tutorial-description {
+    margin-top: 8px;
+    font-size: 11px;
+    line-height: 1.65;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-location {
+    margin-top: 11px;
+    padding: 6px 8px;
+    font-size: 9px;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-points-wrap {
+    margin-top: 14px;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-points-heading {
+    margin-bottom: 7px;
+    font-size: 7px;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-points {
+    gap: 7px;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-points li {
+    padding-left: 17px;
+    font-size: 10px;
+    line-height: 1.52;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-points li::before {
+    width: 6px;
+    height: 6px;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-tip {
+    margin-top: 13px;
+    padding: 8px 10px;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-tip p {
+    font-size: 9px;
+    line-height: 1.5;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-footer {
+    gap: 8px;
+    padding: 10px 15px 13px;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-skip {
+    max-width: 150px;
+    font-size: 9px;
+    line-height: 1.45;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-skip span {
+    display: block;
+    font-size: 8px;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-actions {
+    gap: 6px;
+}
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-prev,
+#wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-next {
+    min-height: 36px;
+    padding: 0 10px;
+    font-size: 9px;
+}
+#wp-tutorial-focus-hint {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    margin-top: 11px;
+    padding: 8px 10px;
+    border: 1px solid rgba(255, 188, 117, .2);
+    border-radius: 9px;
+    color: #ffcb91;
+    background: rgba(154, 91, 34, .12);
+    font-size: 9px;
+    font-weight: 650;
+    line-height: 1.5;
+}
+#wp-tutorial-focus-hint svg {
+    flex: 0 0 14px;
+    width: 14px;
+    height: 14px;
+}
+body.wp-tutorial-open { overflow: hidden !important; }
+body.wp-tutorial-intro #wp-tutorial-backdrop {
+    background: rgba(3, 7, 18, .88);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+body.wp-tutorial-intro #wp-tutorial-spotlight-svg { display: none; }
+body.wp-tutorial-guided #wp-tutorial-backdrop {
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+@keyframes wpTutorialArrowPulse {
+    0%, 100% { opacity: .72; }
+    50% { opacity: 1; }
+}
+@keyframes wpTutorialCalloutIn {
+    from { opacity: 0; transform: translateY(7px) scale(.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (max-width: 700px) {
+    #wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-card {
+        width: min(360px, calc(100vw - 24px));
+        max-height: min(68vh, 560px);
+        max-height: min(68dvh, 560px);
+        border-radius: 15px;
+    }
+    #wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-top {
+        padding: 10px 12px 9px;
+    }
+    #wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-label { display: none; }
+    #wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-content {
+        padding: 13px 14px 12px;
+    }
+    #wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-points {
+        gap: 5px;
+    }
+    #wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-points li {
+        font-size: 9px;
+        line-height: 1.42;
+    }
+    #wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-tip {
+        margin-top: 9px;
+        padding: 7px 8px;
+    }
+    #wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-footer {
+        align-items: stretch;
+        flex-direction: column-reverse;
+        padding: 8px 12px 10px;
+    }
+    #wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-skip {
+        align-self: center;
+        max-width: none;
+        text-align: center;
+    }
+    #wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-skip span {
+        display: inline;
+    }
+    #wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-actions {
+        display: grid;
+        grid-template-columns: 88px minmax(0,1fr);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #wp-tutorial-arrow-path { animation: none; }
+    #wp-tutorial-dialog.wp-tutorial-guided .wp-tutorial-card { animation: none; }
+}
