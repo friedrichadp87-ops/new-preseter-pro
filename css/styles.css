@@ -1453,3 +1453,311 @@
 @media (prefers-reduced-motion: reduce) {
     #auth-screen .auth-system-card { transition: none; }
 }
+
+
+/* ==========================================================
+   FIRST-RUN GUIDED TUTORIAL — WebPresenter Pro
+   Blocks app interaction until Finish or Skip is selected.
+   Completion is remembered per signed-in account and mode.
+   ========================================================== */
+body.wp-tutorial-open { overflow: hidden !important; }
+#wp-tutorial-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 240;
+    background:
+        radial-gradient(ellipse at 50% 12%, rgba(31, 67, 98, .38), transparent 48%),
+        rgba(3, 7, 18, .88);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+#wp-tutorial-dialog {
+    position: fixed;
+    inset: 0;
+    z-index: 241;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    pointer-events: none;
+}
+#wp-tutorial-dialog .wp-tutorial-card {
+    width: min(650px, 100%);
+    max-height: min(88vh, 790px);
+    max-height: min(88dvh, 790px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    pointer-events: auto;
+    border: 1px solid rgba(148, 163, 184, .22);
+    border-radius: 22px;
+    color: #e5e7eb;
+    background:
+        radial-gradient(ellipse at 100% 0%, rgba(234, 134, 62, .12), transparent 43%),
+        linear-gradient(150deg, #171f2c 0%, #0d1420 100%);
+    box-shadow: 0 38px 110px rgba(0, 0, 0, .62), inset 0 1px rgba(255,255,255,.05);
+}
+#wp-tutorial-dialog .wp-tutorial-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 17px 22px 14px;
+}
+#wp-tutorial-dialog .wp-tutorial-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #d8e0ec;
+    font-size: 9px;
+    font-weight: 850;
+    letter-spacing: .14em;
+}
+#wp-tutorial-dialog .wp-tutorial-brand b { color: #ffb86c; }
+#wp-tutorial-dialog .wp-tutorial-brand-mark {
+    display: grid;
+    place-items: center;
+    width: 23px;
+    height: 23px;
+    border-radius: 7px;
+    color: #26170d;
+    background: linear-gradient(135deg, #ffd08a, #ed7b38);
+    font-size: 11px;
+}
+#wp-tutorial-dialog .wp-tutorial-label {
+    margin-left: 5px;
+    color: #8190a4;
+    font-size: 7px;
+    letter-spacing: .13em;
+}
+#wp-tutorial-dialog .wp-tutorial-step-counter {
+    flex: 0 0 auto;
+    color: #ffbd78;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .12em;
+}
+#wp-tutorial-dialog .wp-tutorial-progress-track {
+    height: 3px;
+    overflow: hidden;
+    background: rgba(148, 163, 184, .13);
+}
+#wp-tutorial-dialog .wp-tutorial-progress-fill {
+    width: 0;
+    height: 100%;
+    border-radius: 0 4px 4px 0;
+    background: linear-gradient(90deg, #f9c27f, #ed7b38);
+    transition: width .22s ease;
+}
+#wp-tutorial-dialog .wp-tutorial-content {
+    padding: 25px 30px 22px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+#wp-tutorial-dialog .wp-tutorial-icon-wrap {
+    display: grid;
+    place-items: center;
+    width: 49px;
+    height: 49px;
+    margin-bottom: 17px;
+    border: 1px solid rgba(255, 184, 108, .23);
+    border-radius: 14px;
+    color: #ffc17c;
+    background: linear-gradient(145deg, rgba(245, 166, 91, .16), rgba(245, 166, 91, .045));
+    box-shadow: inset 0 1px rgba(255,255,255,.045);
+}
+#wp-tutorial-dialog .wp-tutorial-eyebrow {
+    margin-bottom: 8px;
+    color: #ffbd78;
+    font-size: 9px;
+    font-weight: 850;
+    letter-spacing: .18em;
+}
+#wp-tutorial-dialog #wp-tutorial-title {
+    margin: 0;
+    color: #f8fafc;
+    font-size: clamp(22px, 3vw, 29px);
+    font-weight: 850;
+    letter-spacing: -.045em;
+    line-height: 1.2;
+}
+#wp-tutorial-dialog #wp-tutorial-description {
+    margin: 11px 0 0;
+    color: #b5c0cf;
+    font-size: 13px;
+    line-height: 1.8;
+}
+#wp-tutorial-dialog .wp-tutorial-location {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 16px;
+    padding: 7px 10px;
+    border: 1px solid rgba(96, 165, 250, .19);
+    border-radius: 8px;
+    color: #9dcaf4;
+    background: rgba(30, 64, 98, .2);
+    font-size: 10px;
+    font-weight: 650;
+}
+#wp-tutorial-dialog .wp-tutorial-points-wrap { margin-top: 20px; }
+#wp-tutorial-dialog .wp-tutorial-points-heading {
+    margin-bottom: 10px;
+    color: #8291a6;
+    font-size: 8px;
+    font-weight: 850;
+    letter-spacing: .16em;
+}
+#wp-tutorial-dialog .wp-tutorial-points {
+    display: grid;
+    gap: 9px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+#wp-tutorial-dialog .wp-tutorial-points li {
+    position: relative;
+    padding-left: 21px;
+    color: #d9e1eb;
+    font-size: 12px;
+    line-height: 1.65;
+}
+#wp-tutorial-dialog .wp-tutorial-points li::before {
+    content: "";
+    position: absolute;
+    top: .58em;
+    left: 2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 3px;
+    background: #e99a57;
+    box-shadow: 0 0 11px rgba(233, 154, 87, .28);
+    transform: rotate(45deg);
+}
+#wp-tutorial-dialog .wp-tutorial-tip {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    margin-top: 19px;
+    padding: 11px 13px;
+    border: 1px solid rgba(245, 181, 101, .16);
+    border-radius: 10px;
+    color: #ffc47e;
+    background: rgba(120, 73, 31, .12);
+}
+#wp-tutorial-dialog .wp-tutorial-tip svg {
+    flex: 0 0 16px;
+    margin-top: 1px;
+}
+#wp-tutorial-dialog .wp-tutorial-tip p {
+    margin: 0;
+    color: #d5bd9d;
+    font-size: 10px;
+    line-height: 1.65;
+}
+#wp-tutorial-dialog .wp-tutorial-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 22px 18px;
+    border-top: 1px solid rgba(148, 163, 184, .13);
+    background: rgba(4, 9, 16, .28);
+}
+#wp-tutorial-dialog .wp-tutorial-skip {
+    padding: 8px 0;
+    color: #a4afbf;
+    background: transparent;
+    font-size: 10px;
+    font-weight: 700;
+    text-align: left;
+}
+#wp-tutorial-dialog .wp-tutorial-skip:hover { color: #ffd09a; }
+#wp-tutorial-dialog .wp-tutorial-skip span {
+    color: #718095;
+    font-weight: 500;
+}
+#wp-tutorial-dialog .wp-tutorial-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+#wp-tutorial-dialog .wp-tutorial-prev,
+#wp-tutorial-dialog .wp-tutorial-next {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 9px;
+    font-size: 10px;
+    font-weight: 800;
+    transition: filter .15s ease, transform .15s ease;
+}
+#wp-tutorial-dialog .wp-tutorial-prev {
+    border: 1px solid rgba(148, 163, 184, .2);
+    color: #c2ccda;
+    background: rgba(148, 163, 184, .08);
+}
+#wp-tutorial-dialog .wp-tutorial-prev:disabled {
+    opacity: .35;
+    cursor: not-allowed;
+}
+#wp-tutorial-dialog .wp-tutorial-next {
+    border: 1px solid rgba(255, 208, 138, .3);
+    color: #28180c;
+    background: linear-gradient(105deg, #ffd08a, #ed7b38);
+    box-shadow: 0 7px 20px rgba(214, 105, 40, .16), inset 0 1px rgba(255,255,255,.4);
+}
+#wp-tutorial-dialog .wp-tutorial-next:hover:not(:disabled) {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+}
+#wp-tutorial-dialog button:focus-visible {
+    outline: 2px solid rgba(255, 190, 118, .9);
+    outline-offset: 3px;
+}
+@media (max-width: 600px) {
+    #wp-tutorial-dialog { align-items: flex-end; padding: 10px; }
+    #wp-tutorial-dialog .wp-tutorial-card {
+        width: 100%;
+        max-height: min(91vh, 760px);
+        max-height: min(91dvh, 760px);
+        border-radius: 18px;
+    }
+    #wp-tutorial-dialog .wp-tutorial-top { padding: 13px 15px 11px; }
+    #wp-tutorial-dialog .wp-tutorial-label { display: none; }
+    #wp-tutorial-dialog .wp-tutorial-step-counter { font-size: 8px; }
+    #wp-tutorial-dialog .wp-tutorial-content { padding: 19px 18px 17px; }
+    #wp-tutorial-dialog .wp-tutorial-icon-wrap {
+        width: 41px;
+        height: 41px;
+        margin-bottom: 13px;
+    }
+    #wp-tutorial-dialog #wp-tutorial-title { font-size: 22px; }
+    #wp-tutorial-dialog #wp-tutorial-description { font-size: 12px; line-height: 1.7; }
+    #wp-tutorial-dialog .wp-tutorial-points li { font-size: 11px; }
+    #wp-tutorial-dialog .wp-tutorial-footer {
+        align-items: stretch;
+        flex-direction: column-reverse;
+        padding: 11px 15px 14px;
+    }
+    #wp-tutorial-dialog .wp-tutorial-skip { align-self: center; font-size: 9px; }
+    #wp-tutorial-dialog .wp-tutorial-actions { display: grid; grid-template-columns: 92px minmax(0,1fr); }
+    #wp-tutorial-dialog .wp-tutorial-prev,
+    #wp-tutorial-dialog .wp-tutorial-next { min-height: 42px; padding: 0 10px; }
+}
+@media (max-height: 700px) and (min-width: 601px) {
+    #wp-tutorial-dialog .wp-tutorial-content { padding-top: 17px; padding-bottom: 15px; }
+    #wp-tutorial-dialog .wp-tutorial-icon-wrap { width: 40px; height: 40px; margin-bottom: 11px; }
+    #wp-tutorial-dialog .wp-tutorial-points-wrap { margin-top: 14px; }
+    #wp-tutorial-dialog .wp-tutorial-points { gap: 6px; }
+    #wp-tutorial-dialog .wp-tutorial-tip { margin-top: 13px; padding: 8px 11px; }
+    #wp-tutorial-dialog .wp-tutorial-footer { padding-top: 10px; padding-bottom: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #wp-tutorial-dialog .wp-tutorial-progress-fill,
+    #wp-tutorial-dialog .wp-tutorial-next { transition: none; }
+    #wp-tutorial-dialog .wp-tutorial-next:hover:not(:disabled) { transform: none; }
+}
