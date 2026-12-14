@@ -1761,3 +1761,8 @@ body.wp-tutorial-open { overflow: hidden !important; }
     #wp-tutorial-dialog .wp-tutorial-next { transition: none; }
     #wp-tutorial-dialog .wp-tutorial-next:hover:not(:disabled) { transform: none; }
 }
+
+
+/* Keep the first-run dialog hidden until its guided flow is opened. */
+#wp-tutorial-dialog.hidden { display: none !important; }
+#wp-tutorial-dialog:not(.hidden) { display: flex; }
