@@ -969,7 +969,7 @@
     </div>
    </section>
 
-   <section class="w-80 bg-gray-900 border-l border-gray-800 p-4 flex flex-col gap-4 overflow-y-auto scrollbar-thin shrink-0">
+   <section id="operator-live-panel" class="w-80 bg-gray-900 border-l border-gray-800 p-4 flex flex-col gap-4 overflow-y-auto scrollbar-thin shrink-0">
     
     <div>
      <h3 class="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">Aksi Eksekusi Cepat</h3>
@@ -1108,7 +1108,22 @@
   </div>
 
   <!-- PANDUAN AWAL WEBPRESENTER PRO -->
-  <div id="wp-tutorial-backdrop" class="hidden" aria-hidden="true"></div>
+  <div id="wp-tutorial-backdrop" class="hidden" aria-hidden="true">
+    <svg id="wp-tutorial-spotlight-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <defs>
+        <mask id="wp-tutorial-spotlight-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+          <rect id="wp-tutorial-mask-base" x="0" y="0" width="100" height="100" fill="white"></rect>
+          <g id="wp-tutorial-mask-holes" fill="black"></g>
+        </mask>
+        <marker id="wp-tutorial-arrowhead" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto" markerUnits="strokeWidth">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#ffc17c"></path>
+        </marker>
+      </defs>
+      <rect id="wp-tutorial-dim-layer" x="0" y="0" width="100" height="100" fill="#030712" fill-opacity=".76" mask="url(#wp-tutorial-spotlight-mask)"></rect>
+      <g id="wp-tutorial-spotlight-outlines" fill="rgba(255,188,117,.055)" stroke="#ffc17c" stroke-width="2" vector-effect="non-scaling-stroke"></g>
+      <path id="wp-tutorial-arrow-path" d="" fill="none" stroke="#ffc17c" stroke-width="3" stroke-linecap="round" stroke-dasharray="7 6" marker-end="url(#wp-tutorial-arrowhead)" vector-effect="non-scaling-stroke"></path>
+    </svg>
+  </div>
   <div id="wp-tutorial-dialog" class="hidden" role="dialog" aria-modal="true" aria-labelledby="wp-tutorial-title" aria-describedby="wp-tutorial-description">
     <section class="wp-tutorial-card">
       <div class="wp-tutorial-top">
@@ -1131,6 +1146,10 @@
         <div class="wp-tutorial-eyebrow" id="wp-tutorial-category">PENGENALAN MODE</div>
         <h2 id="wp-tutorial-title">Selamat datang di WebPresenter Pro</h2>
         <p id="wp-tutorial-description">Mari mengenal ruang kerja Anda.</p>
+        <div id="wp-tutorial-focus-hint" class="hidden">
+          <i data-lucide="scan-eye" class="w-4 h-4"></i>
+          <span>Perhatikan bagian layar yang disorot. Panah menunjukkan menu yang sedang dijelaskan.</span>
+        </div>
 
         <div class="wp-tutorial-location" id="wp-tutorial-location-wrap">
           <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
