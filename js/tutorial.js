@@ -469,14 +469,14 @@
         if (placement.side === 'right') {
             sx = placement.left;
             sy = placement.top + Math.min(100, placement.height * .32);
-            ex = target.centerX;
+            ex = target.right + 4;
             ey = target.centerY;
             cx = (sx + ex) / 2;
             cy = sy;
         } else if (placement.side === 'left') {
             sx = placement.left + placement.width;
             sy = placement.top + Math.min(100, placement.height * .32);
-            ex = target.centerX;
+            ex = target.left - 4;
             ey = target.centerY;
             cx = (sx + ex) / 2;
             cy = sy;
@@ -484,14 +484,14 @@
             sx = placement.left + placement.width * .72;
             sy = placement.top + placement.height;
             ex = target.centerX;
-            ey = target.centerY;
+            ey = target.top - 4;
             cx = sx;
             cy = (sy + ey) / 2;
         } else {
             sx = placement.left + placement.width * .72;
             sy = placement.top;
             ex = target.centerX;
-            ey = target.centerY;
+            ey = target.bottom + 4;
             cx = sx;
             cy = (sy + ey) / 2;
         }
