@@ -2005,3 +2005,21 @@ body.wp-tutorial-guided #wp-tutorial-backdrop {
 #auth-screen.auth-screen.hidden {
     display: none !important;
 }
+
+/* WL/Pengkhotbah guided tour: use one tutorial dim layer only.
+   The normal drawer backdrop starts below the workspace header and creates
+   a clipped/double-dark corner, so suppress it while the tutorial owns focus.
+   The menu itself stays at its normal layer and is revealed only through the
+   tutorial SVG spotlight hole. Operator styles are intentionally unaffected. */
+body.wp-tutorial-assistant #assistant-menu-backdrop {
+    display: none !important;
+}
+body.wp-tutorial-assistant #assistant-workspace-nav {
+    z-index: 60;
+}
+body.wp-tutorial-assistant #wp-tutorial-backdrop {
+    z-index: 240;
+}
+body.wp-tutorial-assistant #wp-tutorial-dialog {
+    z-index: 241;
+}
