@@ -141,9 +141,11 @@ function closeAssistantMenuOnEscape(event) {
 
 window.addEventListener('keydown', closeAssistantMenuOnEscape);
 
-function switchAssistantTab(tab) {
+function switchAssistantTab(tab, options = {}) {
     const selected = tab === 'pdf' ? 'pdf' : (tab === 'bible' ? 'bible' : 'lyrics');
-    toggleAssistantMenu(false);
+    // The guided tutorial preserves the drawer state until its own transition
+    // synchronizer has opened/closed it and measured the final geometry.
+    if (!options.keepDrawerState) toggleAssistantMenu(false);
     const lyricsPanel = document.getElementById('assistant-panel-lyrics');
     const bibleHome = document.getElementById('assistant-bible-home');
     const biblePanel = document.getElementById('assistant-panel-bible');
