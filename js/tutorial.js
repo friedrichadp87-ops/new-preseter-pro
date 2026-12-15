@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const TUTORIAL_VERSION = 'v5';
+    const TUTORIAL_VERSION = 'v4';
     const completedInMemory = new Set();
     let activeMode = '';
     let activeStepIndex = 0;
@@ -265,7 +265,10 @@
         } catch (error) {
             identity = 'local-device';
         }
-        return 'webpresenter-tutorial-' + TUTORIAL_VERSION + ':' +
+        // Keep the already-correct Operator tutorial completion key unchanged.
+        // Only WL/Pengkhotbah receives the v5 walkthrough after this fix.
+        const modeVersion = mode === 'assistant' ? 'v5' : TUTORIAL_VERSION;
+        return 'webpresenter-tutorial-' + modeVersion + ':' +
             encodeURIComponent(identity) + ':' + mode;
     }
 
@@ -593,34 +596,34 @@
         } else {
             let sx, sy, cx, cy, ex, ey;
             if (placement.side === 'right') {
-            sx = placement.left;
-            sy = placement.top + Math.min(100, placement.height * .32);
-            ex = target.right + 4;
-            ey = target.centerY;
-            cx = (sx + ex) / 2;
-            cy = sy;
-        } else if (placement.side === 'left') {
-            sx = placement.left + placement.width;
-            sy = placement.top + Math.min(100, placement.height * .32);
-            ex = target.left - 4;
-            ey = target.centerY;
-            cx = (sx + ex) / 2;
-            cy = sy;
-        } else if (placement.side === 'top') {
-            sx = placement.left + placement.width * .72;
-            sy = placement.top + placement.height;
-            ex = target.centerX;
-            ey = target.top - 4;
-            cx = sx;
-            cy = (sy + ey) / 2;
-        } else {
-            sx = placement.left + placement.width * .72;
-            sy = placement.top;
-            ex = target.centerX;
-            ey = target.bottom + 4;
-            cx = sx;
-            cy = (sy + ey) / 2;
-        }
+                sx = placement.left;
+                sy = placement.top + Math.min(100, placement.height * .32);
+                ex = target.right + 4;
+                ey = target.centerY;
+                cx = (sx + ex) / 2;
+                cy = sy;
+            } else if (placement.side === 'left') {
+                sx = placement.left + placement.width;
+                sy = placement.top + Math.min(100, placement.height * .32);
+                ex = target.left - 4;
+                ey = target.centerY;
+                cx = (sx + ex) / 2;
+                cy = sy;
+            } else if (placement.side === 'top') {
+                sx = placement.left + placement.width * .72;
+                sy = placement.top + placement.height;
+                ex = target.centerX;
+                ey = target.top - 4;
+                cx = sx;
+                cy = (sy + ey) / 2;
+            } else {
+                sx = placement.left + placement.width * .72;
+                sy = placement.top;
+                ex = target.centerX;
+                ey = target.bottom + 4;
+                cx = sx;
+                cy = (sy + ey) / 2;
+            }
             arrow.setAttribute('d', `M ${sx} ${sy} Q ${cx} ${cy} ${ex} ${ey}`);
         }
         lastSpotlightTargets = found.map(item => item.id);
@@ -673,12 +676,10 @@
         if (activeMode === 'operator') setTutorialDropdown(Boolean(step.openDropdown));
         if (step.tab) {
             if (activeMode === 'assistant' && typeof switchAssistantTab === 'function') {
-                switchAssistantTab(step.tab);
+                switchAssistantTab(step.tab, { keepDrawerState: true });
             } else if (activeMode === 'operator' && typeof switchTab === 'function') {
                 switchTab(step.tab);
             }
-        } else if (activeMode === 'assistant' && typeof toggleAssistantMenu === 'function') {
-            toggleAssistantMenu(false);
         }
 
         const iconWrap = getElement('wp-tutorial-icon-wrap');
