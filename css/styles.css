@@ -2023,3 +2023,68 @@ body.wp-tutorial-assistant #wp-tutorial-backdrop {
 body.wp-tutorial-assistant #wp-tutorial-dialog {
     z-index: 241;
 }
+
+/* Accessible role switching controls — comfortable pointer and touch targets.
+   Applies to both the WL/Pengkhotbah header and the Operator toolbar button. */
+#assistant-workspace .assistant-mode-switch,
+#operator-mode-switch {
+    min-width: 48px;
+    min-height: 48px;
+    padding: 0 14px;
+    border-radius: 10px;
+    justify-content: center;
+    align-items: center;
+    gap: 9px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+}
+#assistant-workspace .assistant-mode-switch {
+    display: inline-flex;
+    flex: 0 0 auto;
+    border: 1px solid rgb(75 85 99);
+    color: rgb(229 231 235);
+    background: rgb(31 41 55);
+    cursor: pointer;
+}
+#assistant-workspace .assistant-mode-switch:hover,
+#operator-mode-switch:hover {
+    border-color: rgb(107 114 128);
+    background: rgb(55 65 81);
+}
+#assistant-workspace .assistant-mode-switch:active,
+#operator-mode-switch:active {
+    transform: translateY(1px);
+}
+#assistant-workspace .assistant-mode-switch:focus-visible,
+#operator-mode-switch:focus-visible {
+    outline: 2px solid #fbbf24;
+    outline-offset: 3px;
+}
+#assistant-workspace .assistant-mode-switch svg,
+#operator-mode-switch svg {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+}
+@media (min-width: 640px) {
+    #assistant-workspace .assistant-mode-switch,
+    #operator-mode-switch {
+        min-width: 132px;
+        padding-left: 15px;
+        padding-right: 15px;
+    }
+}
+@media (max-width: 639px) {
+    #assistant-workspace .assistant-mode-switch,
+    #operator-mode-switch {
+        width: 48px;
+        min-width: 48px;
+        height: 48px;
+        padding: 0;
+        gap: 0;
+    }
+}
