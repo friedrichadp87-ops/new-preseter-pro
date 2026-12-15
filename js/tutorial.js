@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const TUTORIAL_VERSION = 'v4';
+    const TUTORIAL_VERSION = 'v5';
     const completedInMemory = new Set();
     let activeMode = '';
     let activeStepIndex = 0;
@@ -201,7 +201,8 @@
             icon: 'music-2',
             category: 'MENU 01 · LIRIK LAGU',
             tab: 'lyrics',
-            targets: ['assistant-tab-lyrics', 'assistant-playlist-list'], primaryTarget: 'assistant-tab-lyrics',
+            targets: ['[data-tour="wl-lirik"]'], primaryTarget: '[data-tour="wl-lirik"]',
+            drawerOpen: true, cardPlacement: 'bottom-right',
             title: 'Membaca playlist dan lirik lagu',
             description: 'Daftar lagu diambil dari Playlist Ibadah yang disiapkan Operator. Pilih lagu yang ingin Anda pelajari atau ikuti saat pelayanan.',
             location: 'Menu → Lirik Lagu',
@@ -217,7 +218,8 @@
             icon: 'book-open',
             category: 'MENU 02 · ALKITAB',
             tab: 'bible',
-            targets: ['assistant-tab-bible', 'assistant-bible-translation'], primaryTarget: 'assistant-tab-bible',
+            targets: ['[data-tour="wl-alkitab"]'], primaryTarget: '[data-tour="wl-alkitab"]',
+            drawerOpen: true, cardPlacement: 'bottom-right',
             title: 'Membaca dan mencari ayat Alkitab',
             description: 'Gunakan pembaca Alkitab untuk menelusuri kitab dan pasal atau mencari referensi dan kata kunci ayat.',
             location: 'Menu → Alkitab',
@@ -233,7 +235,8 @@
             icon: 'file-text',
             category: 'MENU 03 · MATERI PDF',
             tab: 'pdf',
-            targets: ['assistant-tab-pdf', 'assistant-pdf-file-list', 'assistant-pdf-page-number', 'assistant-pdf-zoom-label'], primaryTarget: 'assistant-tab-pdf',
+            targets: ['[data-tour="wl-pdf"]'], primaryTarget: '[data-tour="wl-pdf"]',
+            drawerOpen: true, cardPlacement: 'bottom-right',
             title: 'Membuka materi PDF berdampingan dengan Alkitab',
             description: 'Menu Materi PDF menyediakan ruang untuk membaca dokumen pelayanan dan membuka pembaca Alkitab secara berdampingan.',
             location: 'Menu → Materi PDF',
@@ -290,6 +293,17 @@
         return document.getElementById(id);
     }
 
+    // Operator continues to use its existing element IDs. WL/Pengkhotbah can
+    // use scoped data-tour selectors so the drawer buttons cannot collide with
+    // similarly named or nested workspace elements.
+    function resolveTargetElement(target) {
+        if (typeof target !== 'string' || !target) return null;
+        if (target.startsWith('[') || target.startsWith('.') || target.startsWith('#')) {
+            try { return document.querySelector(target); } catch (error) { return null; }
+        }
+        return getElement(target);
+    }
+
     function setText(id, value) {
         const element = getElement(id);
         if (element) element.textContent = String(value || '');
@@ -298,6 +312,8 @@
     let dropdownOpenedByTutorial = false;
     let dropdownWasOpenBeforeTutorial = false;
     let lastSpotlightTargets = [];
+    let activeRenderVersion = 0;
+    let repositionFramePending = false;
 
     function setTutorialDropdown(open) {
         const menu = getElement('dropdown-menu');
@@ -390,10 +406,117 @@
             addCandidate(margin, vh - height - margin, 'bottom', -20);
         } else if (step.cardPlacement === 'top-right') {
             addCandidate(vw - width - margin, margin, 'top', -20);
+        } else if (step.cardPlacement === 'bottom-right' && vw > 700) {
+            addCandidate(vw - width - margin, vh - height - margin, 'bottom-right', -30);
         }
 
         candidates.sort((a, b) => a.score - b.score);
         return candidates[0] || { left: margin, top: margin, width, height, side: 'right' };
+    }
+
+    function nextAnimationFrame() {
+        return new Promise(resolve => window.requestAnimationFrame(() => resolve()));
+    }
+
+    function readTransitionMilliseconds(element) {
+        if (!element) return 0;
+        const style = window.getComputedStyle(element);
+        const parseList = value => String(value || '0s').split(',').map(part => {
+            const token = part.trim();
+            if (token.endsWith('ms')) return parseFloat(token) || 0;
+            if (token.endsWith('s')) return (parseFloat(token) || 0) * 1000;
+            return 0;
+        });
+        const durations = parseList(style.transitionDuration);
+        const delays = parseList(style.transitionDelay);
+        const count = Math.max(durations.length, delays.length);
+        let longest = 0;
+        for (let i = 0; i < count; i++) {
+            longest = Math.max(
+                longest,
+                (durations[i % durations.length] || 0) + (delays[i % delays.length] || 0)
+            );
+        }
+        return longest;
+    }
+
+    async function syncAssistantDrawer(open) {
+        const nav = getElement('assistant-workspace-nav');
+        if (!nav || typeof toggleAssistantMenu !== 'function') {
+            await nextAnimationFrame();
+            await nextAnimationFrame();
+            return;
+        }
+
+        const currentlyOpen = nav.classList.contains('is-open');
+        if (currentlyOpen !== Boolean(open)) {
+            await new Promise(resolve => {
+                let finished = false;
+                const duration = readTransitionMilliseconds(nav);
+                const fallbackMs = Math.max(60, duration + 100);
+                let fallbackTimer = null;
+
+                const finish = () => {
+                    if (finished) return;
+                    finished = true;
+                    if (fallbackTimer) window.clearTimeout(fallbackTimer);
+                    nav.removeEventListener('transitionend', onTransitionEnd);
+                    resolve();
+                };
+
+                const onTransitionEnd = event => {
+                    if (event.target !== nav || event.propertyName !== 'transform') return;
+                    finish();
+                };
+
+                nav.addEventListener('transitionend', onTransitionEnd);
+                toggleAssistantMenu(Boolean(open));
+                fallbackTimer = window.setTimeout(finish, fallbackMs);
+            });
+        }
+
+        // One frame commits the final class/layout; the second reads the stable
+        // post-transition geometry on desktop and mobile.
+        await nextAnimationFrame();
+        await nextAnimationFrame();
+    }
+
+    function getAssistantArrowPath(card, target) {
+        const cardRect = card.getBoundingClientRect();
+        const cardCenterX = cardRect.left + cardRect.width / 2;
+        const cardCenterY = cardRect.top + cardRect.height / 2;
+        const dxToTarget = target.centerX - cardCenterX;
+        const dyToTarget = target.centerY - cardCenterY;
+
+        let sx, sy;
+        if (Math.abs(dxToTarget) >= Math.abs(dyToTarget)) {
+            // Start at the card edge facing the target.
+            sx = dxToTarget < 0 ? cardRect.left : cardRect.right;
+            sy = clamp(target.centerY, cardRect.top + 18, cardRect.bottom - 18);
+        } else {
+            sx = clamp(target.centerX, cardRect.left + 18, cardRect.right - 18);
+            sy = dyToTarget < 0 ? cardRect.top : cardRect.bottom;
+        }
+
+        // Shoot a ray from the spotlight centre toward the card. The endpoint
+        // sits just outside the padded orange frame, never in empty space.
+        const vx = sx - target.centerX;
+        const vy = sy - target.centerY;
+        const halfWidth = Math.max(2, target.width / 2 + 8);
+        const halfHeight = Math.max(2, target.height / 2 + 8);
+        const scaleX = Math.abs(vx) > 0.001 ? halfWidth / Math.abs(vx) : Infinity;
+        const scaleY = Math.abs(vy) > 0.001 ? halfHeight / Math.abs(vy) : Infinity;
+        const scale = Math.min(scaleX, scaleY);
+        const ex = target.centerX + vx * scale;
+        const ey = target.centerY + vy * scale;
+
+        const distance = Math.max(1, Math.hypot(ex - sx, ey - sy));
+        const bend = Math.min(80, distance * 0.14);
+        const normalX = -(ey - sy) / distance;
+        const normalY = (ex - sx) / distance;
+        const cx = (sx + ex) / 2 + normalX * bend;
+        const cy = (sy + ey) / 2 + normalY * bend;
+        return `M ${sx} ${sy} Q ${cx} ${cy} ${ex} ${ey}`;
     }
 
     function drawSpotlight(step) {
@@ -408,7 +531,7 @@
         if (!backdrop || !svg || !card || !holes || !outlines || !arrow || !step.targets?.length) return;
 
         const found = step.targets
-            .map(id => ({ id, element: getElement(id) }))
+            .map(id => ({ id, element: resolveTargetElement(id) }))
             .filter(item => item.element)
             .map(item => ({ ...item, rect: visibleRect(item.element) }))
             .filter(item => item.rect);
@@ -465,8 +588,11 @@
         card.style.top = placement.top + 'px';
 
         const target = primaryItem.rect;
-        let sx, sy, cx, cy, ex, ey;
-        if (placement.side === 'right') {
+        if (activeMode === 'assistant') {
+            arrow.setAttribute('d', getAssistantArrowPath(card, target));
+        } else {
+            let sx, sy, cx, cy, ex, ey;
+            if (placement.side === 'right') {
             sx = placement.left;
             sy = placement.top + Math.min(100, placement.height * .32);
             ex = target.right + 4;
@@ -495,7 +621,8 @@
             cx = sx;
             cy = (sy + ey) / 2;
         }
-        arrow.setAttribute('d', `M ${sx} ${sy} Q ${cx} ${cy} ${ex} ${ey}`);
+            arrow.setAttribute('d', `M ${sx} ${sy} Q ${cx} ${cy} ${ex} ${ey}`);
+        }
         lastSpotlightTargets = found.map(item => item.id);
     }
 
@@ -547,7 +674,6 @@
         if (step.tab) {
             if (activeMode === 'assistant' && typeof switchAssistantTab === 'function') {
                 switchAssistantTab(step.tab);
-                if (typeof toggleAssistantMenu === 'function') toggleAssistantMenu(true);
             } else if (activeMode === 'operator' && typeof switchTab === 'function') {
                 switchTab(step.tab);
             }
@@ -615,11 +741,27 @@
         if (backdrop) backdrop.classList.remove('hidden');
 
         if (window.lucide) window.lucide.createIcons();
-        if (isIntro) {
-            const card = document.querySelector('#wp-tutorial-dialog .wp-tutorial-card');
-            if (card) { card.style.left = ''; card.style.top = ''; }
-        } else if (step.targets?.length) {
-            positionGuidedStep(step);
+
+        const renderVersion = ++activeRenderVersion;
+        if (activeMode === 'assistant') {
+            document.body.classList.add('wp-tutorial-assistant');
+            syncAssistantDrawer(Boolean(step.drawerOpen)).then(() => {
+                if (renderVersion !== activeRenderVersion || activeMode !== 'assistant') return;
+                if (isIntro) {
+                    const card = document.querySelector('#wp-tutorial-dialog .wp-tutorial-card');
+                    if (card) { card.style.left = ''; card.style.top = ''; }
+                } else if (step.targets?.length) {
+                    positionGuidedStep(step);
+                }
+            });
+        } else {
+            document.body.classList.remove('wp-tutorial-assistant');
+            if (isIntro) {
+                const card = document.querySelector('#wp-tutorial-dialog .wp-tutorial-card');
+                if (card) { card.style.left = ''; card.style.top = ''; }
+            } else if (step.targets?.length) {
+                positionGuidedStep(step);
+            }
         }
     }
 
@@ -629,7 +771,8 @@
         setTutorialDropdown(false);
         clearSpotlight();
         if (dialog) dialog.classList.add('hidden');
-        document.body.classList.remove('wp-tutorial-open', 'wp-tutorial-intro', 'wp-tutorial-guided');
+        document.body.classList.remove('wp-tutorial-open', 'wp-tutorial-intro', 'wp-tutorial-guided', 'wp-tutorial-assistant');
+        activeRenderVersion += 1;
 
         if (activeMode === 'assistant') {
             if (typeof toggleAssistantMenu === 'function') toggleAssistantMenu(false);
@@ -648,6 +791,7 @@
 
         activeMode = selectedMode;
         activeStepIndex = 0;
+        document.body.classList.toggle('wp-tutorial-assistant', selectedMode === 'assistant');
         setTutorialDropdown(false);
         clearSpotlight();
         document.body.classList.add('wp-tutorial-open');
@@ -679,6 +823,15 @@
     }
 
     function install() {
+        const tutorialBackdrop = getElement('wp-tutorial-backdrop');
+        const tutorialDialog = getElement('wp-tutorial-dialog');
+        if (tutorialBackdrop && tutorialBackdrop.parentElement !== document.body) {
+            document.body.appendChild(tutorialBackdrop);
+        }
+        if (tutorialDialog && tutorialDialog.parentElement !== document.body) {
+            document.body.appendChild(tutorialDialog);
+        }
+
         const next = getElement('wp-tutorial-next');
         const previous = getElement('wp-tutorial-prev');
         const skip = getElement('wp-tutorial-skip');
@@ -697,11 +850,29 @@
             event.stopImmediatePropagation();
         }, true);
 
-        window.addEventListener('resize', () => {
-            if (!getElement('wp-tutorial-dialog')?.classList.contains('wp-tutorial-guided')) return;
-            const step = getSteps(activeMode)[activeStepIndex];
-            if (step) positionGuidedStep(step);
-        });
+        const scheduleSpotlightReposition = () => {
+            if (repositionFramePending) return;
+            repositionFramePending = true;
+            window.requestAnimationFrame(() => {
+                repositionFramePending = false;
+                if (!getElement('wp-tutorial-dialog')?.classList.contains('wp-tutorial-guided')) return;
+                const step = getSteps(activeMode)[activeStepIndex];
+                if (!step) return;
+
+                if (activeMode === 'assistant') {
+                    const renderVersion = activeRenderVersion;
+                    syncAssistantDrawer(Boolean(step.drawerOpen)).then(() => {
+                        if (renderVersion !== activeRenderVersion || activeMode !== 'assistant') return;
+                        positionGuidedStep(step);
+                    });
+                } else {
+                    positionGuidedStep(step);
+                }
+            });
+        };
+
+        window.addEventListener('resize', scheduleSpotlightReposition);
+        window.addEventListener('scroll', scheduleSpotlightReposition, true);
 
 
         // The tutorial is intentionally not dismissible by clicking the backdrop
