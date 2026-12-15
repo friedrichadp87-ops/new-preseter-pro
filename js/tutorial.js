@@ -418,6 +418,12 @@
             return;
         }
 
+        // A tutorial step should focus on one clear destination.
+        // Secondary targets may describe related content, but outlining all of
+        // them creates oversized boxes and makes the arrow appear ambiguous.
+        const primaryItem = found.find(item => item.id === step.primaryTarget) || found[0];
+        const focusItems = [primaryItem];
+
         const vw = window.innerWidth;
         const vh = window.innerHeight;
         svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
@@ -434,7 +440,7 @@
 
         holes.replaceChildren();
         outlines.replaceChildren();
-        found.forEach(({ rect }) => {
+        focusItems.forEach(({ rect }) => {
             const pad = 7;
             const x = clamp(rect.left - pad, 0, vw);
             const y = clamp(rect.top - pad, 0, vh);
@@ -444,22 +450,17 @@
             outlines.appendChild(createSvgElement('rect', { x, y, width, height, rx: 12 }));
         });
 
-        const union = found.reduce((acc, item) => ({
-            left: Math.min(acc.left, item.rect.left),
-            top: Math.min(acc.top, item.rect.top),
-            right: Math.max(acc.right, item.rect.right),
-            bottom: Math.max(acc.bottom, item.rect.bottom)
-        }), {
-            left: found[0].rect.left,
-            top: found[0].rect.top,
-            right: found[0].rect.right,
-            bottom: found[0].rect.bottom
-        });
-        union.width = union.right - union.left;
-        union.height = union.bottom - union.top;
-
-        const primaryItem = found.find(item => item.id === step.primaryTarget) || found[0];
-        const placement = getCalloutPosition(card, union, primaryItem.rect, step, found.map(item => item.rect));
+        // Position the explanation card against the primary control only.
+        // This keeps the card and arrow anchored to the menu being explained.
+        const union = {
+            left: primaryItem.rect.left,
+            top: primaryItem.rect.top,
+            right: primaryItem.rect.right,
+            bottom: primaryItem.rect.bottom,
+            width: primaryItem.rect.width,
+            height: primaryItem.rect.height
+        };
+        const placement = getCalloutPosition(card, union, primaryItem.rect, step, focusItems.map(item => item.rect));
         card.style.left = placement.left + 'px';
         card.style.top = placement.top + 'px';
 
@@ -468,14 +469,14 @@
         if (placement.side === 'right') {
             sx = placement.left;
             sy = placement.top + Math.min(100, placement.height * .32);
-            ex = target.right + 4;
+            ex = target.centerX;
             ey = target.centerY;
             cx = (sx + ex) / 2;
             cy = sy;
         } else if (placement.side === 'left') {
             sx = placement.left + placement.width;
             sy = placement.top + Math.min(100, placement.height * .32);
-            ex = target.left - 4;
+            ex = target.centerX;
             ey = target.centerY;
             cx = (sx + ex) / 2;
             cy = sy;
@@ -483,14 +484,14 @@
             sx = placement.left + placement.width * .72;
             sy = placement.top + placement.height;
             ex = target.centerX;
-            ey = target.top - 4;
+            ey = target.centerY;
             cx = sx;
             cy = (sy + ey) / 2;
         } else {
             sx = placement.left + placement.width * .72;
             sy = placement.top;
             ex = target.centerX;
-            ey = target.bottom + 4;
+            ey = target.centerY;
             cx = sx;
             cy = (sy + ey) / 2;
         }
