@@ -20,7 +20,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
   
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght=300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/styles.css?v=20261215-1340">
+  <link rel="stylesheet" href="./css/styles.css?v=20261215-wlspotlight-v5">
  </head>
  <body class="h-full bg-gray-950 text-gray-100 flex flex-col overflow-hidden select-none">
 
@@ -328,9 +328,9 @@
       <aside id="assistant-workspace-nav" class="shrink-0 border-r border-gray-800 bg-gray-900 p-3 md:p-4" aria-label="Menu ruang kerja">
         <div class="text-[10px] uppercase tracking-widest text-gray-500 font-bold px-2 mb-2 hidden md:block">Ruang kerja</div>
         <div class="grid grid-cols-1 gap-2">
-          <button type="button" id="assistant-tab-lyrics" onclick="switchAssistantTab('lyrics')" class="px-3 py-3 rounded-xl border border-emerald-800 bg-emerald-950/40 text-emerald-300 text-left flex items-center gap-3"><i data-lucide="music" class="w-5 h-5"></i><span><span class="block text-xs font-bold">Lirik Lagu</span><span class="block text-[10px] text-gray-500 mt-0.5">Playlist ibadah</span></span></button>
-          <button type="button" id="assistant-tab-bible" onclick="switchAssistantTab('bible')" class="px-3 py-3 rounded-xl border border-gray-800 bg-gray-900 text-gray-400 hover:text-white hover:bg-gray-800 text-left flex items-center gap-3"><i data-lucide="book-open" class="w-5 h-5"></i><span><span class="block text-xs font-bold">Alkitab</span><span class="block text-[10px] text-gray-500 mt-0.5">Baca & cari ayat</span></span></button>
-          <button type="button" id="assistant-tab-pdf" onclick="switchAssistantTab('pdf')" class="px-3 py-3 rounded-xl border border-gray-800 bg-gray-900 text-gray-400 hover:text-white hover:bg-gray-800 text-left flex items-center gap-3"><i data-lucide="file-text" class="w-5 h-5"></i><span><span class="block text-xs font-bold">Materi PDF</span><span class="block text-[10px] text-gray-500 mt-0.5">PDF & Alkitab bersama</span></span></button>
+          <button type="button" id="assistant-tab-lyrics" data-tour="wl-lirik" onclick="switchAssistantTab('lyrics')" class="px-3 py-3 rounded-xl border border-emerald-800 bg-emerald-950/40 text-emerald-300 text-left flex items-center gap-3"><i data-lucide="music" class="w-5 h-5"></i><span><span class="block text-xs font-bold">Lirik Lagu</span><span class="block text-[10px] text-gray-500 mt-0.5">Playlist ibadah</span></span></button>
+          <button type="button" id="assistant-tab-bible" data-tour="wl-alkitab" onclick="switchAssistantTab('bible')" class="px-3 py-3 rounded-xl border border-gray-800 bg-gray-900 text-gray-400 hover:text-white hover:bg-gray-800 text-left flex items-center gap-3"><i data-lucide="book-open" class="w-5 h-5"></i><span><span class="block text-xs font-bold">Alkitab</span><span class="block text-[10px] text-gray-500 mt-0.5">Baca & cari ayat</span></span></button>
+          <button type="button" id="assistant-tab-pdf" data-tour="wl-pdf" onclick="switchAssistantTab('pdf')" class="px-3 py-3 rounded-xl border border-gray-800 bg-gray-900 text-gray-400 hover:text-white hover:bg-gray-800 text-left flex items-center gap-3"><i data-lucide="file-text" class="w-5 h-5"></i><span><span class="block text-xs font-bold">Materi PDF</span><span class="block text-[10px] text-gray-500 mt-0.5">PDF & Alkitab bersama</span></span></button>
         </div>
         <div id="assistant-mode-note" class="hidden md:block mt-6 p-3 rounded-xl border border-gray-800 bg-gray-950/70">
           <div class="text-[10px] text-gray-500 uppercase tracking-wider font-bold">Mode pribadi</div>
@@ -1190,7 +1190,7 @@
   <script src="./js/outputs.js"></script>
   <script src="./js/main.js"></script>
   <script src="./js/assistant-pdf.js"></script>
-  <script src="./js/tutorial.js?v=20261215-1340"></script>
+  <script src="./js/tutorial.js?v=20261215-wlspotlight-v5"></script>
 
   <!-- Helper OBS asli dipertahankan; akan dipindahkan ke modul outputs.js pada tahap pemecahan JS. -->
   <script>
