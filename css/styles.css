@@ -2090,7 +2090,8 @@ body.wp-tutorial-assistant #wp-tutorial-dialog {
 }
 
 /* Worship Motion Effects — Cinematic Fade for the congregation lyrics screen only. */
-#jemaat-text.wp-worship-cinematic {
+#jemaat-text.wp-worship-cinematic,
+.motion-preview-text.wp-worship-cinematic {
     animation: wp-worship-cinematic var(--wp-motion-duration, 750ms) cubic-bezier(.2, .75, .25, 1) both;
     transform-origin: center center;
     will-change: opacity, transform;
