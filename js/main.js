@@ -66,6 +66,8 @@ function customConfirm(title, message) {
 
 function hideAppModeLayers() {
     document.getElementById('mode-selection-screen')?.classList.add('hidden');
+    document.getElementById('operator-app-header')?.classList.add('hidden');
+    document.getElementById('operator-app-main')?.classList.add('hidden');
     document.getElementById('assistant-workspace')?.classList.add('hidden');
     document.getElementById('operator-mode-switch')?.classList.add('hidden');
     document.getElementById('operator-mode-switch')?.classList.remove('flex');
@@ -75,6 +77,9 @@ function showAppModeSelection() {
     const query = new URLSearchParams(window.location.search);
     if (isOutputView() || query.get('remote') === '1') return;
     currentAppAccessMode = '';
+    if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
+    document.getElementById('operator-app-header')?.classList.add('hidden');
+    document.getElementById('operator-app-main')?.classList.add('hidden');
     document.getElementById('assistant-workspace')?.classList.add('hidden');
     const screen = document.getElementById('mode-selection-screen');
     if (screen) screen.classList.remove('hidden');
@@ -93,15 +98,23 @@ function enterAppMode(mode) {
     const assistantWorkspace = document.getElementById('assistant-workspace');
 
     if (selectedMode === 'operator') {
+        document.getElementById('operator-app-header')?.classList.remove('hidden');
+        document.getElementById('operator-app-main')?.classList.remove('hidden');
         assistantWorkspace?.classList.add('hidden');
         if (operatorSwitch) {
             operatorSwitch.classList.remove('hidden');
             operatorSwitch.classList.add('flex');
         }
+        // Peer dan remote cloud hanya aktif setelah Operator benar-benar dipilih.
+        if (typeof initPeer === 'function') initPeer();
+        if (typeof startRemoteCloudControl === 'function') startRemoteCloudControl();
         showToast('Mode Operator', 'Dashboard utama WebPresenter Pro siap digunakan.', 'success');
         return;
     }
 
+    document.getElementById('operator-app-header')?.classList.add('hidden');
+    document.getElementById('operator-app-main')?.classList.add('hidden');
+    if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
     if (operatorSwitch) {
         operatorSwitch.classList.add('hidden');
         operatorSwitch.classList.remove('flex');
@@ -272,9 +285,11 @@ window.addEventListener('load', () => {
     if (viewMode) {
         renderPresentationView(viewMode);
     } else if (remoteMode) {
+        // Remote adalah halaman khusus; tidak melewati pemilihan role Operator/WL.
         activateDedicatedRemoteLayout();
     } else {
-        initPeer();
+        // Halaman utama menunggu login dan pemilihan role sebelum membuka workspace.
+        // initPeer() dipanggil oleh enterAppMode('operator'), bukan saat startup.
     }
 });
 
