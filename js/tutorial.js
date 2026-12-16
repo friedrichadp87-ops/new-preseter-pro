@@ -2,6 +2,9 @@
 (function () {
     'use strict';
 
+    // Set false untuk menyembunyikan tutorial sementara tanpa menghapus alur panduan.
+    // Ubah menjadi true saat tutorial siap ditampilkan kembali.
+    const TUTORIAL_ENABLED = false;
     const TUTORIAL_VERSION = 'v4';
     const completedInMemory = new Set();
     let activeMode = '';
@@ -784,6 +787,8 @@
     }
 
     function startTutorial(mode) {
+        // Tutorial dimatikan sementara agar tidak menutupi workspace saat masuk mode.
+        if (!TUTORIAL_ENABLED) return;
         const selectedMode = mode === 'assistant' ? 'assistant' : 'operator';
         if (isCompleted(selectedMode)) return;
 
