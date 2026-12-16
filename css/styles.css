@@ -2089,25 +2089,26 @@ body.wp-tutorial-assistant #wp-tutorial-dialog {
     }
 }
 
-/* Automatic lyric transition on the congregation display only. */
-#jemaat-text.wp-lyric-fade-up {
-    animation: wp-lyric-fade-up 560ms cubic-bezier(.16, 1, .3, 1) both;
+/* Worship Motion Effects — Cinematic Fade for the congregation lyrics screen only. */
+#jemaat-text.wp-worship-cinematic {
+    animation: wp-worship-cinematic var(--wp-motion-duration, 750ms) cubic-bezier(.2, .75, .25, 1) both;
+    transform-origin: center center;
     will-change: opacity, transform;
 }
 
-@keyframes wp-lyric-fade-up {
+@keyframes wp-worship-cinematic {
     from {
         opacity: 0;
-        transform: translate3d(0, 24px, 0);
+        transform: translate3d(0, 12px, 0) scale(.985);
     }
     to {
         opacity: 1;
-        transform: translate3d(0, 0, 0);
+        transform: translate3d(0, 0, 0) scale(1);
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #jemaat-text.wp-lyric-fade-up {
+    #jemaat-text.wp-worship-cinematic {
         animation: none;
         will-change: auto;
     }
