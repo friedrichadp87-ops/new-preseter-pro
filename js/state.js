@@ -42,6 +42,8 @@
     let worshipMotionPreset = 'cinematic';
     let worshipMotionTarget = 'jemaat';
     let worshipMotionDuration = 750;
+    let worshipMotionTrigger = 'every-slide';
+    let worshipMotionConfigOpen = false;
     
     // Background/media masih lokal pada fase 1; akan dipindahkan ke Cloud Storage pada fase berikutnya.
     let configBg = JSON.parse(localStorage.getItem('configBg')) || { type: 'color', value: '#030712' };
