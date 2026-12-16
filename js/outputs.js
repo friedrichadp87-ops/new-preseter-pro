@@ -1440,6 +1440,8 @@ function renderPresentationView(mode) {
             }
 
             if (txt && wrapper) {
+                // Simpan teks sebelumnya agar animasi hanya diputar ketika slide lirik benar-benar berganti.
+                const previousPresentationText = txt.textContent;
                 const setReference = (value, visible = true) => {
                     if (!referenceEl) return;
                     const cleanValue = visible ? String(value || '').trim() : '';
@@ -1543,6 +1545,19 @@ function renderPresentationView(mode) {
                         }
                     }
                 }
+                // Fade Up hanya untuk lirik di Layar Jemaat; tidak diterapkan ke OBS, Stage,
+                // Alkitab, warta, PPT khotbah, atau saat aksi Black/Clear/Logo aktif.
+                const lyricTextVisible = mode === 'jemaat' && data.currentMode === 'song' &&
+                    !states.black && !states.logo && !states.clear &&
+                    !data.sermonDisplayCleared && String(data.currentText || '').trim().length > 0;
+                if (lyricTextVisible && previousPresentationText !== txt.textContent) {
+                    txt.classList.remove('wp-lyric-fade-up');
+                    void txt.offsetWidth; // Paksa reset animasi untuk slide berikutnya.
+                    txt.classList.add('wp-lyric-fade-up');
+                } else if (!lyricTextVisible) {
+                    txt.classList.remove('wp-lyric-fade-up');
+                }
+
                 autoFitText(); 
             }
         } else if (mode === 'stage') {
