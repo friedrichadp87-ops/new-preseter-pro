@@ -1179,6 +1179,12 @@ function broadcastState() {
         bg: configBg,
         fontJemaat: Number(fontSizeJemaat) || 7,
         fontStage: Number(fontSizeStage) || 12,
+        worshipMotion: {
+            enabled: worshipMotionEnabled !== false,
+            preset: 'cinematic',
+            target: 'jemaat',
+            duration: Math.max(200, Math.min(1200, Number(worshipMotionDuration) || 750))
+        },
         churchName: currentChurchName,
         currentText: currentSlide ? currentSlide.text : '',
         nextText: nextSlide ? nextSlide.text : '',
@@ -1545,17 +1551,29 @@ function renderPresentationView(mode) {
                         }
                     }
                 }
-                // Fade Up hanya untuk lirik di Layar Jemaat; tidak diterapkan ke OBS, Stage,
-                // Alkitab, warta, PPT khotbah, atau saat aksi Black/Clear/Logo aktif.
+                // Cinematic Fade hanya berlaku pada Layar Jemaat untuk pergantian slide lirik.
+                // Tidak bergantung pada pengaturan perangkat lokal: konfigurasi dibawa dalam live payload.
+                const motion = data.worshipMotion && typeof data.worshipMotion === 'object'
+                    ? data.worshipMotion
+                    : { enabled: true, preset: 'cinematic', target: 'jemaat', duration: 750 };
+                const motionDuration = Number.isFinite(Number(motion.duration))
+                    ? Math.max(200, Math.min(1200, Number(motion.duration)))
+                    : 750;
                 const lyricTextVisible = mode === 'jemaat' && data.currentMode === 'song' &&
                     !states.black && !states.logo && !states.clear &&
                     !data.sermonDisplayCleared && String(data.currentText || '').trim().length > 0;
-                if (lyricTextVisible && previousPresentationText !== txt.textContent) {
-                    txt.classList.remove('wp-lyric-fade-up');
-                    void txt.offsetWidth; // Paksa reset animasi untuk slide berikutnya.
-                    txt.classList.add('wp-lyric-fade-up');
-                } else if (!lyricTextVisible) {
-                    txt.classList.remove('wp-lyric-fade-up');
+                const cinematicMotionActive = lyricTextVisible &&
+                    motion.enabled !== false &&
+                    motion.target === 'jemaat' &&
+                    motion.preset === 'cinematic';
+
+                if (cinematicMotionActive && previousPresentationText !== txt.textContent) {
+                    txt.style.setProperty('--wp-motion-duration', motionDuration + 'ms');
+                    txt.classList.remove('wp-worship-cinematic');
+                    void txt.offsetWidth; // Restart animation for the next lyric slide.
+                    txt.classList.add('wp-worship-cinematic');
+                } else if (!cinematicMotionActive) {
+                    txt.classList.remove('wp-worship-cinematic');
                 }
 
                 autoFitText(); 
