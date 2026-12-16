@@ -215,6 +215,15 @@ function toggleDropdown() {
     document.getElementById('dropdown-menu').classList.toggle('hidden');
 }
 
+const WORSHIP_MOTION_PRESETS = Object.freeze({
+    cinematic: { name: 'Cinematic Fade', description: 'Lirik muncul dengan fade, gerakan naik, dan zoom yang sangat halus.' },
+    rise: { name: 'Gentle Rise', description: 'Lirik bergerak naik perlahan dari bawah ke posisi tengah.' },
+    blur: { name: 'Soft Focus', description: 'Lirik berubah dari lembut dan blur menjadi tajam.' },
+    zoom: { name: 'Focus Zoom', description: 'Lirik muncul dengan zoom kecil yang terasa sinematik.' },
+    slide: { name: 'Elegant Slide', description: 'Lirik masuk dari samping dengan perpindahan lembut.' },
+    glow: { name: 'Warm Glow', description: 'Lirik muncul dengan pendar cahaya yang tenang.' }
+});
+
 function initSliders() {
     if(document.getElementById('font-size-jemaat')) {
         document.getElementById('font-size-jemaat').value = fontSizeJemaat;
@@ -224,46 +233,105 @@ function initSliders() {
         document.getElementById('config-church-name').value = currentChurchName;
     }
 
-    const motionToggle = document.getElementById('worship-motion-enabled');
-    const motionDuration = document.getElementById('worship-motion-duration');
-    const motionDurationLabel = document.getElementById('worship-motion-duration-label');
-    if (motionToggle) motionToggle.checked = worshipMotionEnabled !== false;
-    if (motionDuration) motionDuration.value = String(worshipMotionDuration || 750);
-    if (motionDurationLabel) motionDurationLabel.textContent = (worshipMotionDuration || 750) + ' ms';
+    renderWorshipMotionPanel();
+}
+
+function renderWorshipMotionPanel() {
+    const preset = WORSHIP_MOTION_PRESETS[worshipMotionPreset] ? worshipMotionPreset : 'cinematic';
+    const selected = WORSHIP_MOTION_PRESETS[preset];
+    const configPanel = document.getElementById('motion-config-panel');
+    const hint = document.getElementById('motion-first-step-hint');
+    const selectedBadge = document.getElementById('motion-selected-badge');
+    const configTitle = document.getElementById('motion-config-title');
+    const configDescription = document.getElementById('motion-config-description');
+    const enabledToggle = document.getElementById('worship-motion-enabled');
+    const durationSlider = document.getElementById('worship-motion-duration');
+    const durationLabel = document.getElementById('worship-motion-duration-label');
+    const triggerSelect = document.getElementById('worship-motion-trigger');
+
+    if (selectedBadge) selectedBadge.textContent = selected.name + ' dipilih';
+    if (configTitle) configTitle.textContent = selected.name;
+    if (configDescription) configDescription.textContent = selected.description;
+    if (enabledToggle) enabledToggle.checked = worshipMotionEnabled !== false;
+    if (durationSlider) durationSlider.value = String(worshipMotionDuration || 750);
+    if (durationLabel) durationLabel.textContent = (worshipMotionDuration || 750) + ' ms';
+    if (triggerSelect) triggerSelect.value = worshipMotionTrigger === 'song-start' ? 'song-start' : 'every-slide';
+
+    if (configPanel) configPanel.classList.toggle('hidden', !worshipMotionConfigOpen);
+    if (hint) hint.classList.toggle('hidden', worshipMotionConfigOpen);
+
+    Object.keys(WORSHIP_MOTION_PRESETS).forEach(key => {
+        const card = document.getElementById('motion-preset-' + key);
+        if (!card) return;
+        const isSelected = key === preset;
+        card.classList.toggle('is-selected', isSelected);
+        card.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+    });
+}
+
+function saveWorshipMotionSettings() {
+    queueSettingsCloudUpdate({
+        worshipMotionEnabled: worshipMotionEnabled !== false,
+        worshipMotionPreset: worshipMotionPreset,
+        worshipMotionTarget: 'jemaat',
+        worshipMotionDuration: worshipMotionDuration,
+        worshipMotionTrigger: worshipMotionTrigger
+    });
+    broadcastState();
+}
+
+function selectWorshipMotionPreset(preset) {
+    if (!Object.prototype.hasOwnProperty.call(WORSHIP_MOTION_PRESETS, preset)) return;
+    worshipMotionPreset = preset;
+    worshipMotionTarget = 'jemaat';
+    worshipMotionConfigOpen = true;
+    renderWorshipMotionPanel();
+    previewWorshipMotion();
+    saveWorshipMotionSettings();
 }
 
 function changeWorshipMotionEnabled(enabled) {
     worshipMotionEnabled = Boolean(enabled);
-    const toggle = document.getElementById('worship-motion-enabled');
-    if (toggle) toggle.checked = worshipMotionEnabled;
-    queueSettingsCloudUpdate({
-        worshipMotionEnabled,
-        worshipMotionPreset: 'cinematic',
-        worshipMotionTarget: 'jemaat',
-        worshipMotionDuration
-    });
-    broadcastState();
+    renderWorshipMotionPanel();
+    saveWorshipMotionSettings();
 }
 
 function changeWorshipMotionDuration(value) {
     const parsed = Number(value);
     worshipMotionDuration = Number.isFinite(parsed)
-        ? Math.max(200, Math.min(1200, Math.round(parsed / 50) * 50))
+        ? Math.max(200, Math.min(1500, Math.round(parsed / 50) * 50))
         : 750;
-    const slider = document.getElementById('worship-motion-duration');
-    const label = document.getElementById('worship-motion-duration-label');
-    if (slider) slider.value = String(worshipMotionDuration);
-    if (label) label.textContent = worshipMotionDuration + ' ms';
-    queueSettingsCloudUpdate({
-        worshipMotionEnabled,
-        worshipMotionPreset: 'cinematic',
-        worshipMotionTarget: 'jemaat',
-        worshipMotionDuration
-    });
-    broadcastState();
+    renderWorshipMotionPanel();
+    saveWorshipMotionSettings();
+}
+
+function changeWorshipMotionTrigger(trigger) {
+    worshipMotionTrigger = trigger === 'song-start' ? 'song-start' : 'every-slide';
+    renderWorshipMotionPanel();
+    saveWorshipMotionSettings();
+}
+
+function previewWorshipMotion() {
+    const sample = document.getElementById('motion-preview-text');
+    if (!sample || !WORSHIP_MOTION_PRESETS[worshipMotionPreset]) return;
+    const classes = Object.keys(WORSHIP_MOTION_PRESETS).map(key => 'wp-worship-' + key);
+    sample.classList.remove(...classes);
+    sample.style.setProperty('--wp-motion-duration', Math.max(200, Math.min(1500, Number(worshipMotionDuration) || 750)) + 'ms');
+    void sample.offsetWidth;
+    sample.classList.add('wp-worship-' + worshipMotionPreset);
+}
+
+function applyWorshipMotionSettings() {
+    if (!WORSHIP_MOTION_PRESETS[worshipMotionPreset]) {
+        showToast('Pilih efek dahulu', 'Pilih salah satu preset Motion Grafis sebelum mengatur pemakaiannya.', 'info');
+        return;
+    }
+    saveWorshipMotionSettings();
+    showToast('Motion Grafis', 'Pengaturan efek lirik berhasil disimpan dan diterapkan ke Layar Jemaat.', 'success');
 }
 
 function changeFontSize(target, value) {
+
     if (target === 'jemaat') {
         fontSizeJemaat = value;
         document.getElementById('lbl-size-jemaat').textContent = value + 'vh';
@@ -283,7 +351,7 @@ function updateChurchName(val) {
 }
 
 function switchTab(tabName) {
-    const tabs = ['alkitab', 'lagu', 'khotbah', 'warta', 'playlist', 'media', 'remote', 'pengaturan'];
+    const tabs = ['alkitab', 'lagu', 'khotbah', 'warta', 'playlist', 'media', 'motion', 'remote', 'pengaturan'];
     tabs.forEach(t => {
         const btn = document.getElementById(`btn-tab-${t}`);
         const panel = document.getElementById(`panel-${t}`);
