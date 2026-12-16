@@ -20,7 +20,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
   
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght=300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/styles.css?v=20261216-lyrics-fade-up-v1">
+  <link rel="stylesheet" href="./css/styles.css?v=20261216-worship-motion-cinematic-v1">
  </head>
  <body class="h-full bg-gray-950 text-gray-100 flex flex-col overflow-hidden select-none">
 
@@ -893,6 +893,41 @@
         <span id="lbl-size-stage" class="font-mono bg-gray-800 px-2 py-0.5 rounded border border-gray-700 text-gray-300">12vh</span>
        </div>
       </div>
+
+      <!-- WORSHIP MOTION EFFECTS -->
+      <section class="pt-3 border-t border-gray-800" aria-labelledby="worship-motion-heading">
+       <div class="flex items-start justify-between gap-3 mb-3">
+        <div>
+         <h3 id="worship-motion-heading" class="text-gray-200 font-semibold flex items-center gap-1.5">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300"></i> Worship Motion Effects
+         </h3>
+         <p class="text-[10px] text-gray-500 mt-1">Animasi perpindahan lirik yang lembut pada layar Jemaat.</p>
+        </div>
+        <label class="relative inline-flex items-center cursor-pointer shrink-0">
+         <input type="checkbox" id="worship-motion-enabled" checked onchange="changeWorshipMotionEnabled(this.checked)" class="sr-only peer">
+         <span class="w-9 h-5 rounded-full bg-gray-700 peer-checked:bg-emerald-600 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4"></span>
+        </label>
+       </div>
+       <div class="grid grid-cols-2 gap-2">
+        <div class="rounded-lg border border-gray-800 bg-gray-950/60 p-2.5">
+         <div class="text-[9px] uppercase tracking-wider text-gray-500 mb-1">Preset</div>
+         <div id="worship-motion-preset-label" class="text-[11px] font-semibold text-amber-200">Cinematic Fade</div>
+        </div>
+        <div class="rounded-lg border border-gray-800 bg-gray-950/60 p-2.5">
+         <div class="text-[9px] uppercase tracking-wider text-gray-500 mb-1">Target</div>
+         <div id="worship-motion-target-label" class="text-[11px] font-semibold text-gray-200">Layar Jemaat</div>
+        </div>
+       </div>
+       <div class="mt-3">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+         <label for="worship-motion-duration" class="text-[10px] text-gray-400 font-medium">Durasi animasi</label>
+         <span id="worship-motion-duration-label" class="font-mono text-[10px] text-amber-200">750 ms</span>
+        </div>
+        <input type="range" id="worship-motion-duration" min="200" max="1200" step="50" value="750" oninput="changeWorshipMotionDuration(this.value)" class="w-full accent-amber-400">
+        <div class="flex justify-between text-[9px] text-gray-600"><span>200 ms · Cepat</span><span>1.200 ms · Lambat</span></div>
+       </div>
+       <p class="mt-2 text-[9px] text-gray-600 leading-relaxed">Hanya berlaku untuk pergantian slide lirik. OBS, Stage, Alkitab, Warta, dan PPT khotbah tidak diubah.</p>
+      </section>
       <div class="pt-2 border-t border-gray-800">
        <label class="block text-gray-400 mb-1 font-medium">Nama Organisasi / Gereja</label>
        <input type="text" id="config-church-name" oninput="updateChurchName(this.value)" placeholder="WEBPRESENTER" class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-1.5 focus:outline-none">
