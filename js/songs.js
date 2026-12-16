@@ -287,11 +287,15 @@ function encodeFirebaseKey(value) {
             fontSizeStage = String(settings.fontSizeStage || '12');
             currentChurchName = gkinhubChurchName || settings.churchName || currentUser.displayName || 'WEBPRESENTER';
             worshipMotionEnabled = settings.worshipMotionEnabled !== false;
-            worshipMotionPreset = 'cinematic';
+            const storedMotionPreset = String(settings.worshipMotionPreset || 'cinematic');
+            worshipMotionPreset = ['cinematic', 'rise', 'blur', 'zoom', 'slide', 'glow'].includes(storedMotionPreset)
+                ? storedMotionPreset
+                : 'cinematic';
             worshipMotionTarget = 'jemaat';
+            worshipMotionTrigger = settings.worshipMotionTrigger === 'song-start' ? 'song-start' : 'every-slide';
             const storedMotionDuration = Number(settings.worshipMotionDuration);
             worshipMotionDuration = Number.isFinite(storedMotionDuration)
-                ? Math.max(200, Math.min(1200, Math.round(storedMotionDuration / 50) * 50))
+                ? Math.max(200, Math.min(1500, Math.round(storedMotionDuration / 50) * 50))
                 : 750;
             if (OBS_OVERLAY_TOKEN_REGEX.test(String(settings.obsOverlayToken || ''))) obsOverlayToken = String(settings.obsOverlayToken);
             initSliders();
