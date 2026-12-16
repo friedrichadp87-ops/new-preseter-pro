@@ -36,6 +36,8 @@ async function turnOnCamera() {
     if (configBg.type !== 'camera') {
         savedBg = Object.assign({}, configBg);
     }
+    // Simpan kondisi tampilan sebelumnya agar saat kamera OFF semuanya kembali.
+    savedCameraActionStates = { ...actionStates };
 
     const btn = document.getElementById('btn-camera-live');
     if (btn) btn.disabled = true;
@@ -88,6 +90,13 @@ function turnOffCamera() {
     const streamToStop = cameraStream;
     cameraStream = null;
     updateCameraButtonUI();
+
+    // Kembalikan status Clear/Black/Logo persis seperti sebelum kamera dinyalakan.
+    if (savedCameraActionStates) {
+        actionStates = { ...savedCameraActionStates };
+        savedCameraActionStates = null;
+        updateActionButtonsUI();
+    }
 
     // Tutup panggilan WebRTC agar semua layar berhenti menerima kamera master.
     if (typeof stopCameraStreamsToOutputs === 'function') {
