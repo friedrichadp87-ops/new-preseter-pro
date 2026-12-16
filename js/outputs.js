@@ -155,8 +155,8 @@ function refreshOutputCameraBackground() {
 
 function connectOutputCameraDataConnection() {
     if (!outputMediaPeer || !outputMediaPeer.open || !outputMasterPeerId) return;
+    // Jangan menutup koneksi yang masih dalam proses membuka (open=false).
     if (outputMediaDataConnection &&
-        outputMediaDataConnection.open &&
         outputMediaDataConnection.peer === outputMasterPeerId) return;
 
     if (outputMediaDataConnection) {
@@ -1625,10 +1625,6 @@ function renderPresentationView(mode) {
         // Output tidak pernah membuka kamera perangkatnya sendiri. Output terdaftar ke
         // komputer Operator dan menerima stream kamera master melalui PeerJS/WebRTC.
         outputViewMode = mode;
-        if (data.bg) {
-            outputCurrentBackground = data.bg;
-            if (data.bg.type !== 'camera') stopReceivedOutputCamera();
-        }
         const masterPeerId = data.masterPeerId ||
             (window.opener && window.opener.webPresenterPeerId) || '';
         if (masterPeerId) connectOutputCameraPeer(mode, masterPeerId);
@@ -1638,6 +1634,12 @@ function renderPresentationView(mode) {
         if (data.sentAt) {
             if (data.sentAt <= lastProcessedStateAt) return;
             lastProcessedStateAt = data.sentAt;
+        }
+
+        // Ubah state kamera hanya dari pesan terbaru agar update lama tidak mematikan stream.
+        if (data.bg) {
+            outputCurrentBackground = data.bg;
+            if (data.bg.type !== 'camera') stopReceivedOutputCamera();
         }
 
         const states = data.states || { clear: false, black: false, logo: false };
