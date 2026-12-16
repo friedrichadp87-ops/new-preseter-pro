@@ -20,7 +20,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
   
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght=300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/styles.css?v=20261216-worship-motion-cinematic-v1">
+  <link rel="stylesheet" href="./css/styles.css?v=20261216-motion-graphics-library-v1">
  </head>
  <body class="h-full bg-gray-950 text-gray-100 flex flex-col overflow-hidden select-none">
 
@@ -593,6 +593,10 @@
      <i data-lucide="image" class="w-5 h-5"></i>
      <span class="text-[10px] font-medium">Media</span>
     </button>
+    <button onclick="switchTab('motion')" id="btn-tab-motion" class="w-12 h-12 rounded-xl flex flex-col items-center justify-center gap-1 transition text-gray-400 hover:bg-gray-800" title="Motion Grafis Lirik">
+     <i data-lucide="sparkles" class="w-5 h-5"></i>
+     <span class="text-[10px] font-medium">Motion</span>
+    </button>
     <button onclick="switchTab('remote')" id="btn-tab-remote" class="w-12 h-12 rounded-xl flex flex-col items-center justify-center gap-1 transition text-gray-400 hover:bg-gray-800">
      <i data-lucide="radio" class="w-5 h-5"></i>
      <span class="text-[10px] font-medium">Remote</span>
@@ -807,7 +811,129 @@
      </div>
     </div>
 
-    <div id="panel-remote" class="flex flex-col h-full p-4 hidden">
+    <!-- PANEL MOTION GRAFIS LIRIK -->
+    <div id="panel-motion" class="flex flex-col h-full p-4 hidden">
+     <div class="mb-3 shrink-0">
+      <div class="flex items-center justify-between gap-2">
+       <h2 class="text-xs font-semibold uppercase tracking-wider text-gray-200 flex items-center gap-2">
+        <i data-lucide="sparkles" class="w-4 h-4 text-amber-300"></i> Motion Grafis Lirik
+       </h2>
+       <span class="text-[8px] tracking-wider font-bold text-amber-200 bg-amber-950/40 border border-amber-900/50 rounded-full px-2 py-1">JEMAAT</span>
+      </div>
+      <p class="text-[10px] text-gray-500 mt-1.5 leading-relaxed">Pilih gaya animasi terlebih dahulu. Setelah memilih, pengaturan cara pemakaian akan terbuka.</p>
+     </div>
+
+     <div class="flex-1 overflow-y-auto scrollbar-thin pr-1 space-y-3 text-xs">
+      <div>
+       <div class="flex items-center justify-between mb-2">
+        <span class="text-[9px] uppercase tracking-[.16em] font-bold text-gray-500">01 · Pilih efek animasi</span>
+        <span id="motion-selected-badge" class="text-[9px] text-gray-500">Belum dipilih</span>
+       </div>
+       <div class="grid grid-cols-2 gap-2">
+        <button type="button" id="motion-preset-cinematic" class="motion-preset-card" onclick="selectWorshipMotionPreset('cinematic')" aria-pressed="false">
+         <span class="motion-swatch swatch-cinematic"><span class="motion-swatch-word">Kasih-Mu</span></span>
+         <span class="motion-card-title">Cinematic Fade</span>
+         <span class="motion-card-desc">Lembut dan elegan</span>
+         <span class="motion-selected-check"><i data-lucide="check"></i></span>
+        </button>
+        <button type="button" id="motion-preset-rise" class="motion-preset-card" onclick="selectWorshipMotionPreset('rise')" aria-pressed="false">
+         <span class="motion-swatch swatch-rise"><span class="motion-swatch-word">Kasih-Mu</span></span>
+         <span class="motion-card-title">Gentle Rise</span>
+         <span class="motion-card-desc">Naik perlahan</span>
+         <span class="motion-selected-check"><i data-lucide="check"></i></span>
+        </button>
+        <button type="button" id="motion-preset-blur" class="motion-preset-card" onclick="selectWorshipMotionPreset('blur')" aria-pressed="false">
+         <span class="motion-swatch swatch-blur"><span class="motion-swatch-word">Kasih-Mu</span></span>
+         <span class="motion-card-title">Soft Focus</span>
+         <span class="motion-card-desc">Dari blur ke tajam</span>
+         <span class="motion-selected-check"><i data-lucide="check"></i></span>
+        </button>
+        <button type="button" id="motion-preset-zoom" class="motion-preset-card" onclick="selectWorshipMotionPreset('zoom')" aria-pressed="false">
+         <span class="motion-swatch swatch-zoom"><span class="motion-swatch-word">Kasih-Mu</span></span>
+         <span class="motion-card-title">Focus Zoom</span>
+         <span class="motion-card-desc">Zoom halus</span>
+         <span class="motion-selected-check"><i data-lucide="check"></i></span>
+        </button>
+        <button type="button" id="motion-preset-slide" class="motion-preset-card" onclick="selectWorshipMotionPreset('slide')" aria-pressed="false">
+         <span class="motion-swatch swatch-slide"><span class="motion-swatch-word">Kasih-Mu</span></span>
+         <span class="motion-card-title">Elegant Slide</span>
+         <span class="motion-card-desc">Geser dari samping</span>
+         <span class="motion-selected-check"><i data-lucide="check"></i></span>
+        </button>
+        <button type="button" id="motion-preset-glow" class="motion-preset-card" onclick="selectWorshipMotionPreset('glow')" aria-pressed="false">
+         <span class="motion-swatch swatch-glow"><span class="motion-swatch-word">Kasih-Mu</span></span>
+         <span class="motion-card-title">Warm Glow</span>
+         <span class="motion-card-desc">Cahaya lembut</span>
+         <span class="motion-selected-check"><i data-lucide="check"></i></span>
+        </button>
+       </div>
+      </div>
+
+      <section id="motion-config-panel" class="hidden border border-gray-800 rounded-xl bg-gray-900/70 p-3 space-y-3" aria-labelledby="motion-config-title">
+       <div class="flex items-start justify-between gap-2">
+        <div>
+         <div class="text-[9px] uppercase tracking-[.16em] font-bold text-amber-300">02 · Atur cara pemakaian</div>
+         <h3 id="motion-config-title" class="text-[12px] font-bold text-white mt-1">Cinematic Fade</h3>
+         <p id="motion-config-description" class="text-[9px] text-gray-500 mt-1">Lirik muncul dengan fade dan gerakan halus.</p>
+        </div>
+        <label class="motion-toggle shrink-0" title="Aktifkan atau nonaktifkan efek">
+         <input type="checkbox" id="worship-motion-enabled" checked onchange="changeWorshipMotionEnabled(this.checked)">
+         <span></span>
+        </label>
+       </div>
+
+       <div class="rounded-lg border border-gray-800 bg-gray-950 p-2">
+        <div class="flex items-center justify-between mb-2">
+         <span class="text-[8px] uppercase tracking-wider text-gray-500 font-bold">Pratinjau efek</span>
+         <button type="button" onclick="previewWorshipMotion()" class="text-[9px] text-amber-300 hover:text-amber-200 font-semibold flex items-center gap-1">
+          <i data-lucide="play" class="w-3 h-3"></i> Putar ulang
+         </button>
+        </div>
+        <div class="motion-preview-stage">
+         <div class="motion-preview-caption">LIRIK JEMAAT</div>
+         <div id="motion-preview-text" class="motion-preview-text">Kasih setia-Mu<br>tak pernah berakhir</div>
+        </div>
+        <p class="text-[8px] text-gray-600 mt-2">Pratinjau ini hanya contoh di panel. Tidak mengubah tampilan proyektor sebelum pengaturan diterapkan.</p>
+       </div>
+
+       <div>
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+         <label for="worship-motion-duration" class="text-[10px] text-gray-300 font-medium">Kecepatan / durasi</label>
+         <span id="worship-motion-duration-label" class="font-mono text-[10px] text-amber-200">750 ms</span>
+        </div>
+        <input type="range" id="worship-motion-duration" min="200" max="1500" step="50" value="750" oninput="changeWorshipMotionDuration(this.value)" class="w-full accent-amber-400">
+        <div class="flex justify-between text-[8px] text-gray-600"><span>200 ms · Cepat</span><span>1.500 ms · Lambat</span></div>
+       </div>
+
+       <div>
+        <label for="worship-motion-trigger" class="block text-[10px] text-gray-300 font-medium mb-1.5">Kapan animasi dijalankan?</label>
+        <select id="worship-motion-trigger" onchange="changeWorshipMotionTrigger(this.value)" class="w-full bg-gray-950 border border-gray-700 rounded-lg px-2.5 py-2 text-[10px] text-gray-200 focus:outline-none focus:border-amber-500">
+         <option value="every-slide">Setiap pergantian slide lirik</option>
+         <option value="song-start">Hanya saat lagu dimulai (slide pertama)</option>
+        </select>
+       </div>
+
+       <div class="flex items-center justify-between gap-2 rounded-lg border border-gray-800 bg-gray-950/70 p-2">
+        <div>
+         <div class="text-[9px] font-semibold text-gray-200">Output animasi</div>
+         <div class="text-[9px] text-gray-500">Layar Jemaat saja · bukan OBS / Stage</div>
+        </div>
+        <span class="text-[8px] text-emerald-300 border border-emerald-900/70 bg-emerald-950/40 rounded-full px-2 py-1">JEMAAT</span>
+       </div>
+
+       <button type="button" onclick="applyWorshipMotionSettings()" class="w-full rounded-lg bg-amber-500 hover:bg-amber-400 text-gray-950 font-bold py-2.5 text-[10px] transition flex items-center justify-center gap-2">
+        <i data-lucide="check-check" class="w-3.5 h-3.5"></i> Simpan & Terapkan
+       </button>
+      </section>
+
+      <div id="motion-first-step-hint" class="rounded-lg border border-dashed border-gray-800 bg-gray-950/50 p-3 text-[9px] text-gray-500 leading-relaxed">
+       <span class="text-gray-300 font-semibold">Langkah pertama:</span> ketuk salah satu kartu efek di atas. Pengaturan durasi, waktu pemakaian, dan pratinjau akan muncul setelah efek dipilih.
+      </div>
+      <div class="text-[8px] text-gray-600 leading-relaxed">Efek hanya diterapkan saat mode Lagu aktif dan teks lirik berubah. Mode Alkitab, Warta, PPT khotbah, OBS, dan Stage tetap seperti semula.</div>
+     </div>
+    </div>
+
+        <div id="panel-remote" class="flex flex-col h-full p-4 hidden">
      <div class="mb-3 flex items-center justify-between gap-2">
       <h2 class="text-xs font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-2">
        <i data-lucide="radio" class="w-4 h-4 text-amber-400"></i> Remote Firebase Cloud
@@ -894,39 +1020,19 @@
        </div>
       </div>
 
-      <!-- WORSHIP MOTION EFFECTS -->
+      <!-- PINTASAN KE MENU MOTION GRAFIS -->
       <section class="pt-3 border-t border-gray-800" aria-labelledby="worship-motion-heading">
-       <div class="flex items-start justify-between gap-3 mb-3">
+       <div class="flex items-center justify-between gap-3">
         <div>
          <h3 id="worship-motion-heading" class="text-gray-200 font-semibold flex items-center gap-1.5">
-          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300"></i> Worship Motion Effects
+          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300"></i> Motion Grafis Lirik
          </h3>
-         <p class="text-[10px] text-gray-500 mt-1">Animasi perpindahan lirik yang lembut pada layar Jemaat.</p>
+         <p class="text-[10px] text-gray-500 mt-1">Pilih preset dan atur animasi lirik melalui menu khusus Motion.</p>
         </div>
-        <label class="relative inline-flex items-center cursor-pointer shrink-0">
-         <input type="checkbox" id="worship-motion-enabled" checked onchange="changeWorshipMotionEnabled(this.checked)" class="sr-only peer">
-         <span class="w-9 h-5 rounded-full bg-gray-700 peer-checked:bg-emerald-600 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4"></span>
-        </label>
+        <button type="button" onclick="switchTab('motion')" class="shrink-0 rounded-lg border border-amber-800/70 bg-amber-950/40 hover:bg-amber-900/50 px-3 py-2 text-[10px] font-semibold text-amber-200 transition">
+         Buka <i data-lucide="arrow-up-right" class="inline w-3 h-3"></i>
+        </button>
        </div>
-       <div class="grid grid-cols-2 gap-2">
-        <div class="rounded-lg border border-gray-800 bg-gray-950/60 p-2.5">
-         <div class="text-[9px] uppercase tracking-wider text-gray-500 mb-1">Preset</div>
-         <div id="worship-motion-preset-label" class="text-[11px] font-semibold text-amber-200">Cinematic Fade</div>
-        </div>
-        <div class="rounded-lg border border-gray-800 bg-gray-950/60 p-2.5">
-         <div class="text-[9px] uppercase tracking-wider text-gray-500 mb-1">Target</div>
-         <div id="worship-motion-target-label" class="text-[11px] font-semibold text-gray-200">Layar Jemaat</div>
-        </div>
-       </div>
-       <div class="mt-3">
-        <div class="flex items-center justify-between gap-2 mb-1.5">
-         <label for="worship-motion-duration" class="text-[10px] text-gray-400 font-medium">Durasi animasi</label>
-         <span id="worship-motion-duration-label" class="font-mono text-[10px] text-amber-200">750 ms</span>
-        </div>
-        <input type="range" id="worship-motion-duration" min="200" max="1200" step="50" value="750" oninput="changeWorshipMotionDuration(this.value)" class="w-full accent-amber-400">
-        <div class="flex justify-between text-[9px] text-gray-600"><span>200 ms · Cepat</span><span>1.200 ms · Lambat</span></div>
-       </div>
-       <p class="mt-2 text-[9px] text-gray-600 leading-relaxed">Hanya berlaku untuk pergantian slide lirik. OBS, Stage, Alkitab, Warta, dan PPT khotbah tidak diubah.</p>
       </section>
       <div class="pt-2 border-t border-gray-800">
        <label class="block text-gray-400 mb-1 font-medium">Nama Organisasi / Gereja</label>
