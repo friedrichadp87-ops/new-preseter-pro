@@ -256,7 +256,10 @@ function stopRemoteCloudControl() {
 
 function startRemoteCloudControl() {
     stopRemoteCloudControl();
+    const query = new URLSearchParams(window.location.search);
+    // Master Remote hanya aktif pada role Operator. Halaman remote khusus tetap diizinkan.
     if (!firebaseActive || !currentUser || isOutputView()) return;
+    if (query.get('remote') !== '1' && currentAppAccessMode !== 'operator') return;
 
     remoteSessionRef = getRemoteRoomRef('session');
     remoteCommandRef = getRemoteRoomRef('command');
@@ -300,6 +303,10 @@ function startRemoteCloudControl() {
 }
 
 async function enableRemoteMaster() {
+    if (currentAppAccessMode !== 'operator') {
+        showToast('Remote', 'Pilih Mode Operator terlebih dahulu untuk mengaktifkan Remote Master.', 'warning');
+        return;
+    }
     if (!firebaseActive || !currentUser) {
         showToast('Remote', 'Silakan masuk ke akun Firebase terlebih dahulu.', 'warning');
         return;
@@ -1157,6 +1164,8 @@ function updateOperatorPreviews() {
 }
 
 function broadcastState() {
+    // Jangan kirim state default (misalnya background hitam) sebelum role Operator dipilih.
+    if (currentAppAccessMode !== 'operator') return;
     if (new URLSearchParams(window.location.search).get('remote') === '1') return;
     const currentSlide = activeSlides[activeSlideIndex] || null;
     const nextSlide = activeSlides[activeSlideIndex + 1] || null;
@@ -1203,6 +1212,8 @@ function broadcastState() {
 }
 
 function initPeer() {
+    // Peer master hanya untuk workspace Operator dan tidak dibuat saat halaman role dipilih.
+    if (currentAppAccessMode !== 'operator' || peer) return;
     peer = new Peer();
     peer.on('open', (id) => {
         myPeerId = id;
@@ -1215,6 +1226,7 @@ function initPeer() {
             broadcastState();
         });
         conn.on('data', (data) => {
+            if (currentAppAccessMode !== 'operator') return;
             if (data.type === 'command') {
                 if (data.action === 'nav') navigateSlide(data.direction);
                 else if (data.action === 'toggle') toggleAction(data.target);
