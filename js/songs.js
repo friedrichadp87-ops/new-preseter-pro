@@ -286,6 +286,13 @@ function encodeFirebaseKey(value) {
             fontSizeJemaat = String(settings.fontSizeJemaat || '7');
             fontSizeStage = String(settings.fontSizeStage || '12');
             currentChurchName = gkinhubChurchName || settings.churchName || currentUser.displayName || 'WEBPRESENTER';
+            worshipMotionEnabled = settings.worshipMotionEnabled !== false;
+            worshipMotionPreset = 'cinematic';
+            worshipMotionTarget = 'jemaat';
+            const storedMotionDuration = Number(settings.worshipMotionDuration);
+            worshipMotionDuration = Number.isFinite(storedMotionDuration)
+                ? Math.max(200, Math.min(1200, Math.round(storedMotionDuration / 50) * 50))
+                : 750;
             if (OBS_OVERLAY_TOKEN_REGEX.test(String(settings.obsOverlayToken || ''))) obsOverlayToken = String(settings.obsOverlayToken);
             initSliders();
             updateOperatorPreviews();
