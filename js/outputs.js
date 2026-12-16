@@ -1181,9 +1181,10 @@ function broadcastState() {
         fontStage: Number(fontSizeStage) || 12,
         worshipMotion: {
             enabled: worshipMotionEnabled !== false,
-            preset: 'cinematic',
+            preset: worshipMotionPreset || 'cinematic',
             target: 'jemaat',
-            duration: Math.max(200, Math.min(1200, Number(worshipMotionDuration) || 750))
+            trigger: worshipMotionTrigger || 'every-slide',
+            duration: Math.max(200, Math.min(1500, Number(worshipMotionDuration) || 750))
         },
         churchName: currentChurchName,
         currentText: currentSlide ? currentSlide.text : '',
@@ -1192,6 +1193,7 @@ function broadcastState() {
         nextReference: currentMode === 'bible' ? getSlideDisplayReference(nextSlide) : '',
         bibleTranslation: currentMode === 'bible' ? getActiveBibleDisplayName() : '',
         currentMode: currentMode,
+        currentSlideIndex: Number.isInteger(activeSlideIndex) ? activeSlideIndex : -1,
         currentWartaPage: currentMode === 'warta' && currentSlide && currentSlide.wartaPage ? currentSlide.wartaPage : null,
         sermonImage: currentMode === 'sermon' && sermonSlidesArray[currentSermonIndex] ? sermonSlidesArray[currentSermonIndex].data : '',
         sermonDisplayCleared: Boolean(sermonDisplayCleared)
@@ -1551,29 +1553,34 @@ function renderPresentationView(mode) {
                         }
                     }
                 }
-                // Cinematic Fade hanya berlaku pada Layar Jemaat untuk pergantian slide lirik.
-                // Tidak bergantung pada pengaturan perangkat lokal: konfigurasi dibawa dalam live payload.
+                // Motion Grafis diproses hanya pada Layar Jemaat untuk teks lirik lagu.
+                // Preset dan cara pemakaian dikirim bersama payload agar semua output mengikuti pengaturan operator.
                 const motion = data.worshipMotion && typeof data.worshipMotion === 'object'
                     ? data.worshipMotion
-                    : { enabled: true, preset: 'cinematic', target: 'jemaat', duration: 750 };
+                    : { enabled: true, preset: 'cinematic', target: 'jemaat', trigger: 'every-slide', duration: 750 };
+                const motionPresets = ['cinematic', 'rise', 'blur', 'zoom', 'slide', 'glow'];
+                const motionPreset = motionPresets.includes(String(motion.preset || ''))
+                    ? String(motion.preset)
+                    : 'cinematic';
+                const motionTrigger = motion.trigger === 'song-start' ? 'song-start' : 'every-slide';
                 const motionDuration = Number.isFinite(Number(motion.duration))
-                    ? Math.max(200, Math.min(1200, Number(motion.duration)))
+                    ? Math.max(200, Math.min(1500, Number(motion.duration)))
                     : 750;
                 const lyricTextVisible = mode === 'jemaat' && data.currentMode === 'song' &&
                     !states.black && !states.logo && !states.clear &&
                     !data.sermonDisplayCleared && String(data.currentText || '').trim().length > 0;
-                const cinematicMotionActive = lyricTextVisible &&
+                const motionCanRunNow = motionTrigger === 'every-slide' || Number(data.currentSlideIndex) === 0;
+                const motionActive = lyricTextVisible &&
                     motion.enabled !== false &&
                     motion.target === 'jemaat' &&
-                    motion.preset === 'cinematic';
+                    motionCanRunNow;
+                const motionClasses = motionPresets.map(preset => 'wp-worship-' + preset);
 
-                if (cinematicMotionActive && previousPresentationText !== txt.textContent) {
+                txt.classList.remove(...motionClasses);
+                if (motionActive && previousPresentationText !== txt.textContent) {
                     txt.style.setProperty('--wp-motion-duration', motionDuration + 'ms');
-                    txt.classList.remove('wp-worship-cinematic');
-                    void txt.offsetWidth; // Restart animation for the next lyric slide.
-                    txt.classList.add('wp-worship-cinematic');
-                } else if (!cinematicMotionActive) {
-                    txt.classList.remove('wp-worship-cinematic');
+                    void txt.offsetWidth; // Restart selected animation for the next lyric slide.
+                    txt.classList.add('wp-worship-' + motionPreset);
                 }
 
                 autoFitText(); 
