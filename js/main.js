@@ -223,6 +223,44 @@ function initSliders() {
         document.getElementById('lbl-size-stage').textContent = fontSizeStage + 'vh';
         document.getElementById('config-church-name').value = currentChurchName;
     }
+
+    const motionToggle = document.getElementById('worship-motion-enabled');
+    const motionDuration = document.getElementById('worship-motion-duration');
+    const motionDurationLabel = document.getElementById('worship-motion-duration-label');
+    if (motionToggle) motionToggle.checked = worshipMotionEnabled !== false;
+    if (motionDuration) motionDuration.value = String(worshipMotionDuration || 750);
+    if (motionDurationLabel) motionDurationLabel.textContent = (worshipMotionDuration || 750) + ' ms';
+}
+
+function changeWorshipMotionEnabled(enabled) {
+    worshipMotionEnabled = Boolean(enabled);
+    const toggle = document.getElementById('worship-motion-enabled');
+    if (toggle) toggle.checked = worshipMotionEnabled;
+    queueSettingsCloudUpdate({
+        worshipMotionEnabled,
+        worshipMotionPreset: 'cinematic',
+        worshipMotionTarget: 'jemaat',
+        worshipMotionDuration
+    });
+    broadcastState();
+}
+
+function changeWorshipMotionDuration(value) {
+    const parsed = Number(value);
+    worshipMotionDuration = Number.isFinite(parsed)
+        ? Math.max(200, Math.min(1200, Math.round(parsed / 50) * 50))
+        : 750;
+    const slider = document.getElementById('worship-motion-duration');
+    const label = document.getElementById('worship-motion-duration-label');
+    if (slider) slider.value = String(worshipMotionDuration);
+    if (label) label.textContent = worshipMotionDuration + ' ms';
+    queueSettingsCloudUpdate({
+        worshipMotionEnabled,
+        worshipMotionPreset: 'cinematic',
+        worshipMotionTarget: 'jemaat',
+        worshipMotionDuration
+    });
+    broadcastState();
 }
 
 function changeFontSize(target, value) {
