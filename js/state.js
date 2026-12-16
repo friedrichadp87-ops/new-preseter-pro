@@ -36,6 +36,12 @@
     let fontSizeJemaat = '7';
     let fontSizeStage = '12';
     let currentChurchName = 'WEBPRESENTER';
+
+    // Worship Motion Effects: safe, light animation limited to the congregation lyrics display.
+    let worshipMotionEnabled = true;
+    let worshipMotionPreset = 'cinematic';
+    let worshipMotionTarget = 'jemaat';
+    let worshipMotionDuration = 750;
     
     // Background/media masih lokal pada fase 1; akan dipindahkan ke Cloud Storage pada fase berikutnya.
     let configBg = JSON.parse(localStorage.getItem('configBg')) || { type: 'color', value: '#030712' };
