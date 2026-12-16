@@ -1,56 +1,106 @@
 /* WebPresenter Pro — camera, sermon slides, media gallery, and live background controls. fileToBase64() is shared from songs.js. */
 
+function updateCameraButtonUI() {
+    const btn = document.getElementById('btn-camera-live');
+    const txt = document.getElementById('txt-camera-live');
+    if (!btn || !txt) return;
+
+    if (isCameraLive) {
+        btn.className = "bg-rose-600 text-white border border-rose-500 rounded-xl py-3 flex flex-col items-center justify-center gap-1 transition shadow-lg shadow-rose-950";
+        txt.textContent = "Kamera On";
+        btn.setAttribute('aria-pressed', 'true');
+    } else {
+        btn.className = "bg-gray-800 hover:bg-gray-700 text-purple-400 border border-gray-700 rounded-xl py-3 flex flex-col items-center justify-center gap-1 transition";
+        txt.textContent = "Kamera Off";
+        btn.setAttribute('aria-pressed', 'false');
+    }
+}
+
 function toggleLiveCamera() {
-        if (isCameraLive) {
-            turnOffCamera();
-        } else {
-            turnOnCamera();
-        }
+    if (isCameraLive) {
+        turnOffCamera();
+        return;
+    }
+    return turnOnCamera();
+}
+
+async function turnOnCamera() {
+    // Kamera hanya boleh diminta oleh workspace Operator/master, bukan halaman Remote atau output.
+    const query = new URLSearchParams(window.location.search);
+    if (currentAppAccessMode !== 'operator' || query.get('remote') === '1' || query.has('view')) {
+        showToast('Kamera Dikendalikan Master', 'Aktifkan kamera dari komputer Operator yang menjadi Master Remote.', 'warning');
+        return false;
+    }
+    if (isCameraLive && cameraStream) return true;
+
+    if (configBg.type !== 'camera') {
+        savedBg = Object.assign({}, configBg);
     }
 
-    function turnOnCamera() {
+    const btn = document.getElementById('btn-camera-live');
+    if (btn) btn.disabled = true;
+
+    try {
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+            throw new Error('Browser tidak mendukung akses kamera. Buka WebPresenter melalui HTTPS dan gunakan browser yang mendukung kamera.');
+        }
+
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false
+        });
         isCameraLive = true;
-        const btn = document.getElementById('btn-camera-live');
-        const txt = document.getElementById('txt-camera-live');
-        if (btn && txt) {
-            btn.className = "bg-rose-600 text-white border border-rose-500 rounded-xl py-3 flex flex-col items-center justify-center gap-1 transition shadow-lg shadow-rose-950";
-            txt.textContent = "Kamera On";
-        }
-        
-        if (configBg.type !== 'camera') {
-            savedBg = Object.assign({}, configBg);
-        }
-        // --- TAMBAHAN KODE: Otomatis aktifkan Clear Text ---
-        actionStates.clear = true;       // Memaksa status clear menjadi aktif
-        actionStates.black = false;      // Mematikan black screen jika sebelumnya menyala
-        actionStates.logo = false;       // Mematikan logo jika sebelumnya menyala
-        updateActionButtonsUI();         // Menyalakan indikator visual tombol Clear Text
-        updateOperatorPreviews();        // Memperbarui preview di layar operator
-        // ---------------------------------------------------
+        updateCameraButtonUI();
+
+        // Kamera aktif menampilkan latar video tanpa teks slide.
+        actionStates.clear = true;
+        actionStates.black = false;
+        actionStates.logo = false;
+        updateActionButtonsUI();
+
         applyBg('camera', true);
-    }
+        updateOperatorPreviews();
 
-    function turnOffCamera() {
-        if (!isCameraLive) return;
+        if (typeof broadcastCameraStreamToOutputs === 'function') {
+            broadcastCameraStreamToOutputs();
+        }
+        showToast('Kamera Aktif', 'Kamera komputer Operator sekarang menjadi sumber kamera untuk layar output.', 'success');
+        return true;
+    } catch (error) {
         isCameraLive = false;
-
-        const btn = document.getElementById('btn-camera-live');
-        const txt = document.getElementById('txt-camera-live');
-        if (btn && txt) {
-            btn.className = "bg-gray-800 hover:bg-gray-700 text-purple-400 border border-gray-700 rounded-xl py-3 flex flex-col items-center justify-center gap-1 transition";
-            txt.textContent = "Kamera Off";
-        }
-
-        applyBg(savedBg.type, savedBg.value);
-
-        const monJemaatBg = document.getElementById('monitor-jemaat-bg');
-        if(monJemaatBg) {
-            const vid = monJemaatBg.querySelector('.bg-video-loop');
-            if(vid && vid.srcObject) {
-                vid.srcObject.getTracks().forEach(t => t.stop());
-            }
-        }
+        cameraStream = null;
+        updateCameraButtonUI();
+        console.error('Kamera komputer Operator gagal diaktifkan.', error);
+        showToast('Kamera Gagal Aktif', error.message || 'Izin kamera ditolak atau kamera tidak tersedia.', 'error');
+        return false;
+    } finally {
+        if (btn) btn.disabled = false;
     }
+}
+
+function turnOffCamera() {
+    if (!isCameraLive && !cameraStream) {
+        updateCameraButtonUI();
+        return;
+    }
+
+    isCameraLive = false;
+    const streamToStop = cameraStream;
+    cameraStream = null;
+    updateCameraButtonUI();
+
+    // Tutup panggilan WebRTC agar semua layar berhenti menerima kamera master.
+    if (typeof stopCameraStreamsToOutputs === 'function') {
+        stopCameraStreamsToOutputs();
+    }
+
+    applyBg(savedBg.type, savedBg.value);
+    updateOperatorPreviews();
+
+    if (streamToStop) {
+        streamToStop.getTracks().forEach(track => track.stop());
+    }
+}
 
 function updateSermonDisplayClearButtonUI() {
         const button = document.getElementById('btn-sermon-display-clear');
@@ -366,16 +416,21 @@ function applyLiveBackgroundStyles(element, bgObj) {
             (bgObj.type === 'video' && oldVideo.dataset.bgType === 'video' && oldVideo.dataset.bgValue === String(bgObj.value || ''))
         );
 
-        // Jangan mematikan dan meminta ulang kamera hanya karena teks/state berubah.
+        // Kamera berasal dari satu stream komputer Operator. Jika stream tiba setelah state,
+        // pasangkan stream ke elemen video yang sudah dibuat tanpa meminta kamera lokal lagi.
         if (isSameLiveSource) {
             oldVideo.style.opacity = (element.id === 'monitor-stage-bg' || element.id === 'stage-view') ? '0.35' : '1';
+            if (bgObj.type === 'camera' && cameraStream && oldVideo.srcObject !== cameraStream) {
+                oldVideo.srcObject = cameraStream;
+                oldVideo.play().catch(err => console.log("Kamera autoplay ditangguhkan browser:", err));
+            }
             return;
         }
 
         if(oldVideo) {
-            if(oldVideo.srcObject) {
-                const tracks = oldVideo.srcObject.getTracks();
-                tracks.forEach(t => t.stop());
+            // Jangan hentikan stream kamera bersama hanya karena satu elemen output diganti.
+            if(oldVideo.srcObject && oldVideo.dataset.bgType !== 'camera') {
+                oldVideo.srcObject.getTracks().forEach(t => t.stop());
             }
             oldVideo.remove();
         }
@@ -422,17 +477,16 @@ function applyLiveBackgroundStyles(element, bgObj) {
                 video.src = bgObj.value;
                 video.play().catch(err => console.log("Autoplay ditangguhkan browser:", err));
             } else if (bgObj.type === 'camera') {
-                navigator.mediaDevices.getUserMedia({ video: true })
-                    .then(stream => {
-                        video.srcObject = stream;
-                        video.play().catch(err => console.log("Kamera autoplay ditangguhkan:", err));
-                    })
-                    .catch(err => {
-                        console.error("Akses kamera ditolak atau tidak ditemukan:", err);
-                    });
+                // Tidak pernah memanggil getUserMedia di halaman output/Remote.
+                // Video hanya tampil bila stream dari komputer Operator sudah diterima.
+                if (cameraStream) {
+                    video.srcObject = cameraStream;
+                    video.play().catch(err => console.log("Kamera autoplay ditangguhkan browser:", err));
+                }
             }
         }
     }
+
 
 function applyBg(type, value) {
         configBg = { type: type, value: value };

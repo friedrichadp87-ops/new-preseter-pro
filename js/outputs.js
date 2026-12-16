@@ -45,7 +45,8 @@ function queueCloudLiveState(payload) {
     if (!firebaseActive || !currentUser) return;
     pendingCloudLiveState = {
         ...payload,
-        bg: payload.bg && isCloudSafeMediaValue(payload.bg.value)
+        // Status kamera adalah metadata aman; video-nya dikirim langsung dari master melalui WebRTC.
+        bg: payload.bg && (payload.bg.type === 'camera' || isCloudSafeMediaValue(payload.bg.value))
             ? payload.bg
             : { type: 'color', value: '#030712', localOnlyMedia: true },
         sermonImage: isCloudSafeMediaValue(payload.sermonImage) ? payload.sermonImage : '',
@@ -101,6 +102,151 @@ function queueCloudLiveState(payload) {
     }, 80);
 }
 
+function startCameraStreamForOutputPeer(peerId) {
+    if (!peer || !peerId || !cameraStream || !isCameraLive) return;
+    const existing = cameraMediaConnections[peerId];
+    if (existing) {
+        try { existing.close(); } catch (error) {}
+        delete cameraMediaConnections[peerId];
+    }
+
+    try {
+        const call = peer.call(peerId, cameraStream, {
+            metadata: { type: 'webpresenter-camera', source: 'operator-master' }
+        });
+        if (!call) return;
+        cameraMediaConnections[peerId] = call;
+        call.on('close', () => {
+            if (cameraMediaConnections[peerId] === call) delete cameraMediaConnections[peerId];
+        });
+        call.on('error', error => console.error('Pengiriman kamera ke layar output gagal.', error));
+    } catch (error) {
+        console.error('Koneksi video output gagal dibuat.', error);
+    }
+}
+
+function broadcastCameraStreamToOutputs() {
+    if (!peer || !cameraStream || !isCameraLive) return;
+    Object.keys(registeredOutputPeers).forEach(peerId => startCameraStreamForOutputPeer(peerId));
+}
+
+function stopCameraStreamsToOutputs() {
+    Object.keys(cameraMediaConnections).forEach(peerId => {
+        const call = cameraMediaConnections[peerId];
+        if (call) {
+            try { call.close(); } catch (error) {}
+        }
+        delete cameraMediaConnections[peerId];
+    });
+}
+
+function refreshOutputCameraBackground() {
+    if (!outputCurrentBackground || outputCurrentBackground.type !== 'camera') return;
+    if (outputViewMode === 'obs') {
+        applyObsOverlayBackground(outputCurrentBackground);
+        return;
+    }
+
+    let element = null;
+    if (outputViewMode === 'jemaat') element = document.getElementById('jemaat-wrapper');
+    else if (outputViewMode === 'stage') element = document.getElementById('stage-view');
+    if (element) applyLiveBackgroundStyles(element, outputCurrentBackground);
+}
+
+function connectOutputCameraDataConnection() {
+    if (!outputMediaPeer || !outputMediaPeer.open || !outputMasterPeerId) return;
+    if (outputMediaDataConnection &&
+        outputMediaDataConnection.open &&
+        outputMediaDataConnection.peer === outputMasterPeerId) return;
+
+    if (outputMediaDataConnection) {
+        try { outputMediaDataConnection.close(); } catch (error) {}
+        outputMediaDataConnection = null;
+    }
+
+    outputMediaDataConnection = outputMediaPeer.connect(outputMasterPeerId, { reliable: true });
+    outputMediaDataConnection.on('open', () => {
+        outputMediaDataConnection.send({ type: 'register-output', mode: outputViewMode });
+    });
+    outputMediaDataConnection.on('error', error => {
+        console.error('Pendaftaran output ke komputer Operator gagal.', error);
+    });
+}
+
+function connectOutputCameraPeer(mode, masterPeerId) {
+    if (!['jemaat', 'stage', 'obs'].includes(mode)) return;
+    const resolvedMasterId = masterPeerId ||
+        (window.opener && window.opener.webPresenterPeerId) || '';
+    if (!resolvedMasterId || typeof Peer !== 'function') return;
+
+    outputViewMode = mode;
+    if (outputMasterPeerId !== resolvedMasterId) {
+        outputMasterPeerId = resolvedMasterId;
+        if (outputMediaDataConnection) {
+            try { outputMediaDataConnection.close(); } catch (error) {}
+            outputMediaDataConnection = null;
+        }
+    }
+
+    if (!outputMediaPeer) {
+        outputMediaPeer = new Peer();
+        outputMediaPeer.on('open', () => connectOutputCameraDataConnection());
+        outputMediaPeer.on('call', incomingCall => {
+            if (outputMediaCall && outputMediaCall !== incomingCall) {
+                try { outputMediaCall.close(); } catch (error) {}
+            }
+            outputMediaCall = incomingCall;
+            incomingCall.answer();
+            incomingCall.on('stream', stream => {
+                cameraStream = stream;
+                refreshOutputCameraBackground();
+            });
+            incomingCall.on('close', () => {
+                if (outputMediaCall === incomingCall) outputMediaCall = null;
+                cameraStream = null;
+                refreshOutputCameraBackground();
+            });
+            incomingCall.on('error', error => console.error('Penerimaan stream kamera dari master gagal.', error));
+        });
+        outputMediaPeer.on('error', error => {
+            console.warn('Koneksi video langsung output belum tersedia.', error);
+        });
+    }
+
+    connectOutputCameraDataConnection();
+}
+
+function stopReceivedOutputCamera() {
+    if (outputMediaCall) {
+        const call = outputMediaCall;
+        outputMediaCall = null;
+        try { call.close(); } catch (error) {}
+    }
+    cameraStream = null;
+}
+
+function applyObsOverlayBackground(bgObj) {
+    const wrapper = document.getElementById('obs-wrapper');
+    const chromaBg = document.getElementById('obs-chroma-bg');
+    if (!wrapper) return;
+
+    if (bgObj && bgObj.type === 'camera') {
+        if (chromaBg) chromaBg.style.display = 'none';
+        applyLiveBackgroundStyles(wrapper, bgObj);
+        return;
+    }
+
+    if (chromaBg) {
+        chromaBg.style.display = '';
+        chromaBg.style.background = '#00ff00';
+    }
+    const cameraVideo = wrapper.querySelector('.bg-video-loop');
+    if (cameraVideo) cameraVideo.remove();
+    wrapper.style.backgroundColor = '#00ff00';
+    wrapper.style.backgroundImage = 'none';
+    wrapper.style.background = '#00ff00';
+}
+
 function activateDedicatedRemoteLayout() {
     if (new URLSearchParams(window.location.search).get('remote') !== '1') return;
 
@@ -154,11 +300,13 @@ function updateRemotePanel() {
     const status = document.getElementById('remote-cloud-status');
     const liveIndicator = document.getElementById('remote-live-indicator');
     const disableBtn = document.getElementById('btn-disable-remote-master');
+    const remoteCameraBtn = document.getElementById('btn-remote-camera');
 
     if (deviceEl) deviceEl.textContent = `Device: ${remoteDeviceId}`;
     if (!badge || !status) return;
 
     const fresh = isRemoteSessionFresh(remoteSessionData);
+    if (remoteCameraBtn) remoteCameraBtn.disabled = !fresh;
     if (remoteMasterActive && fresh) {
         badge.className = 'px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-800 text-[9px] text-emerald-400';
         badge.textContent = 'MASTER AKTIF';
@@ -226,6 +374,9 @@ function attachRemoteCommandListener() {
             navigateSlide(command.direction);
         } else if (command.action === 'toggle' && ['clear', 'black', 'logo'].includes(command.target)) {
             toggleAction(command.target);
+        } else if (command.action === 'camera') {
+            // Perintah kamera selalu dijalankan oleh komputer Master yang menerima remote.
+            toggleLiveCamera();
         }
     };
     remoteCommandRef.on('value', remoteCommandCallback, error => {
@@ -288,6 +439,17 @@ function startRemoteCloudControl() {
         const state = snapshot.val() || {};
         const curr = document.getElementById('remote-current-text');
         const next = document.getElementById('remote-next-text');
+        const cameraBtn = document.getElementById('btn-remote-camera');
+        const cameraLabel = document.getElementById('txt-remote-camera');
+        const cameraActive = state.cameraLive === true || (state.bg && state.bg.type === 'camera');
+
+        if (cameraBtn) {
+            cameraBtn.setAttribute('aria-pressed', cameraActive ? 'true' : 'false');
+            cameraBtn.className = cameraActive
+                ? 'bg-rose-700 hover:bg-rose-600 border border-rose-600 rounded-lg py-3 text-white font-semibold text-[11px] flex items-center justify-center gap-2'
+                : 'bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg py-3 text-purple-300 font-semibold text-[11px] flex items-center justify-center gap-2';
+        }
+        if (cameraLabel) cameraLabel.textContent = cameraActive ? 'Matikan Kamera' : 'Nyalakan Kamera';
         if (curr) {
             const currentPreview = [state.currentReference, state.currentText].filter(Boolean).join('\n');
             curr.textContent = currentPreview || (state.currentMode === 'sermon' ? 'Slide khotbah sedang tampil.' : 'Belum ada teks aktif.');
@@ -1177,6 +1339,8 @@ function broadcastState() {
         sentAt: sentAt,
         states: { ...actionStates },
         bg: configBg,
+        cameraLive: Boolean(isCameraLive),
+        masterPeerId: myPeerId || '',
         fontJemaat: Number(fontSizeJemaat) || 7,
         fontStage: Number(fontSizeStage) || 12,
         worshipMotion: {
@@ -1225,20 +1389,51 @@ function initPeer() {
     peer = new Peer();
     peer.on('open', (id) => {
         myPeerId = id;
+        // Expose ID secara eksplisit agar jendela output/OBS dapat meminta stream kamera master.
+        window.webPresenterPeerId = id;
         const disp = document.getElementById('peer-id-display');
         if(disp) disp.textContent = id;
+        broadcastState();
     });
     peer.on('connection', (connection) => {
         conn = connection;
-        conn.on('open', () => {
-            broadcastState();
-        });
-        conn.on('data', (data) => {
+        connection.on('open', () => broadcastState());
+        connection.on('data', (data) => {
+            if (!data) return;
+
+            if (data.type === 'register-output') {
+                registeredOutputPeers[connection.peer] = {
+                    mode: ['jemaat', 'stage', 'obs'].includes(data.mode) ? data.mode : 'unknown'
+                };
+                if (cameraStream && isCameraLive) startCameraStreamForOutputPeer(connection.peer);
+                return;
+            }
+
+            if (data.type === 'unregister-output') {
+                delete registeredOutputPeers[connection.peer];
+                const activeCall = cameraMediaConnections[connection.peer];
+                if (activeCall) {
+                    try { activeCall.close(); } catch (error) {}
+                    delete cameraMediaConnections[connection.peer];
+                }
+                return;
+            }
+
             if (currentAppAccessMode !== 'operator') return;
             if (data.type === 'command') {
                 if (data.action === 'nav') navigateSlide(data.direction);
                 else if (data.action === 'toggle') toggleAction(data.target);
+                else if (data.action === 'camera') toggleLiveCamera();
             }
+        });
+        connection.on('close', () => {
+            delete registeredOutputPeers[connection.peer];
+            const activeCall = cameraMediaConnections[connection.peer];
+            if (activeCall) {
+                try { activeCall.close(); } catch (error) {}
+                delete cameraMediaConnections[connection.peer];
+            }
+            if (conn === connection) conn = null;
         });
     });
 }
@@ -1270,6 +1465,8 @@ function connectToRemoteTarget() {
                 remoteConn.send({ type: 'command', action: 'toggle', target: 'black' });
             } else if (e.key.toLowerCase() === 'l') {
                 remoteConn.send({ type: 'command', action: 'toggle', target: 'logo' });
+            } else if (e.key.toLowerCase() === 'k') {
+                remoteConn.send({ type: 'command', action: 'camera' });
             }
         });
     });
@@ -1425,6 +1622,17 @@ function renderPresentationView(mode) {
     function processIncomingState(data) {
         if (!data) return;
 
+        // Output tidak pernah membuka kamera perangkatnya sendiri. Output terdaftar ke
+        // komputer Operator dan menerima stream kamera master melalui PeerJS/WebRTC.
+        outputViewMode = mode;
+        if (data.bg) {
+            outputCurrentBackground = data.bg;
+            if (data.bg.type !== 'camera') stopReceivedOutputCamera();
+        }
+        const masterPeerId = data.masterPeerId ||
+            (window.opener && window.opener.webPresenterPeerId) || '';
+        if (masterPeerId) connectOutputCameraPeer(mode, masterPeerId);
+
         // BroadcastChannel, PeerJS, dan Firebase dapat mengirim payload yang sama.
         // Abaikan duplikat/pesan lama agar state Clear terbaru tidak ditimpa kembali.
         if (data.sentAt) {
@@ -1474,6 +1682,7 @@ function renderPresentationView(mode) {
                         applyLiveBackgroundStyles(wrapper, { type: 'color', value: '#000000' });
                     } else {
                         txt.classList.add('opacity-0', 'translate-y-4');
+                        if (mode === 'obs') applyObsOverlayBackground({ type: 'color', value: '#000000' });
                     }
                 } else if (states.logo) {
                     setReference('', false);
@@ -1483,6 +1692,7 @@ function renderPresentationView(mode) {
                     } else {
                         txt.textContent = '';
                         txt.classList.add('opacity-0', 'translate-y-4');
+                        if (mode === 'obs') applyObsOverlayBackground({ type: 'color', value: '#111827' });
                     }
                 } else if (states.clear) {
                     txt.textContent = '';
@@ -1491,6 +1701,7 @@ function renderPresentationView(mode) {
                         applyLiveBackgroundStyles(wrapper, data.bg);
                     } else {
                         txt.classList.add('opacity-0', 'translate-y-4');
+                        if (mode === 'obs') applyObsOverlayBackground(data.bg);
                     }
                 } else if (data.currentMode === 'sermon' && data.sermonDisplayCleared) {
                     // Clear PPT khusus khotbah hanya menyembunyikan gambar pada output.
@@ -1500,11 +1711,7 @@ function renderPresentationView(mode) {
                         applyLiveBackgroundStyles(wrapper, data.bg);
                     } else {
                         txt.classList.add('opacity-0', 'translate-y-4');
-                        wrapper.style.backgroundColor = '#00ff00';
-                        wrapper.style.backgroundImage = 'none';
-                        wrapper.style.background = '#00ff00';
-                        const chromaBg = document.getElementById('obs-chroma-bg');
-                        if (chromaBg) chromaBg.style.background = '#00ff00';
+                        if (mode === 'obs') applyObsOverlayBackground(data.bg);
                     }
                 } else {
                     if (data.currentMode === 'sermon' && data.sermonImage) {
@@ -1536,14 +1743,9 @@ function renderPresentationView(mode) {
                         if (mode === 'jemaat') {
                             applyLiveBackgroundStyles(wrapper, data.bg);
                         } else if (mode === 'obs') {
-                            // OBS memakai latar hijau chroma-key, bukan transparansi putih.
-                            wrapper.style.backgroundColor = '#00ff00';
-                            wrapper.style.backgroundImage = 'none';
-                            wrapper.style.background = '#00ff00';
-                            const chromaBg = document.getElementById('obs-chroma-bg');
-                            if (chromaBg) chromaBg.style.background = '#00ff00';
-                            const vid = wrapper.querySelector('.bg-video-loop');
-                            if(vid) vid.remove();
+                            // OBS tetap memakai chroma hijau untuk latar biasa, tetapi kamera
+                            // berasal dari stream komputer Operator ketika kamera diaktifkan.
+                            applyObsOverlayBackground(data.bg);
 
                             if (data.currentText && !(data.currentMode === 'warta' && data.currentWartaPage)) {
                                 txt.classList.remove('opacity-0', 'translate-y-4');
@@ -1750,16 +1952,10 @@ function renderPresentationView(mode) {
         };
     }
 
-    if (!isPublicObsOverlayView()) {
-        const viewPeer = new Peer();
-        viewPeer.on('open', () => {
-            const masterId = window.opener ? window.opener.myPeerId : null;
-            if (masterId) {
-                const clientConn = viewPeer.connect(masterId);
-                clientConn.on('data', data => processIncomingState(data));
-            }
-        });
-    }
+    // Jendela output lokal dan OBS publik mendaftar ke Peer master yang sama.
+    // ID master juga dikirim melalui Firebase untuk OBS/browser yang tidak memiliki window.opener.
+    const openerMasterId = window.opener ? window.opener.webPresenterPeerId : '';
+    if (openerMasterId) connectOutputCameraPeer(mode, openerMasterId);
 
 }
 
@@ -1834,6 +2030,8 @@ window.addEventListener('keydown', (e) => {
             sendCloudRemoteCommand('toggle', { target: 'black' });
         } else if (e.key.toLowerCase() === 'l') {
             sendCloudRemoteCommand('toggle', { target: 'logo' });
+        } else if (e.key.toLowerCase() === 'k') {
+            sendCloudRemoteCommand('camera');
         }
         return;
     }

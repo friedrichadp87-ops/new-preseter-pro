@@ -986,6 +986,12 @@
          Selanjutnya <i data-lucide="chevron-down" class="w-4 h-4"></i>
         </button>
        </div>
+       <div class="grid grid-cols-2 gap-2 mb-2">
+        <button id="btn-remote-camera" type="button" onclick="sendCloudRemoteCommand('camera')" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg py-3 text-purple-300 font-semibold text-[11px] flex items-center justify-center gap-2" aria-pressed="false">
+         <i data-lucide="video" class="w-4 h-4"></i><span id="txt-remote-camera">Kamera Off</span>
+        </button>
+        <div class="flex items-center justify-center rounded-lg border border-gray-800 bg-gray-950/60 px-2 text-[9px] text-gray-500 text-center">Kamera dijalankan di komputer Master</div>
+       </div>
        <div class="grid grid-cols-3 gap-2">
         <button onclick="sendCloudRemoteCommand('toggle', { target: 'clear' })" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg py-2.5 text-amber-400 font-semibold text-[10px]">Clear</button>
         <button onclick="sendCloudRemoteCommand('toggle', { target: 'black' })" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg py-2.5 text-rose-400 font-semibold text-[10px]">Black</button>
@@ -1381,6 +1387,6 @@
   </script>
 
   
-  <script src="./js/pwa-register.js?v=20261216-pwa-v1"></script>
+  <script src="./js/pwa-register.js?v=20261216-camera-master-v1"></script>
  </body>
 </html>

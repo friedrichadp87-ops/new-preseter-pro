@@ -55,6 +55,18 @@
     let isCameraLive = false;
     let savedBg = { type: 'color', value: '#030712' };
 
+    // Kamera ditangkap hanya oleh komputer Operator/master.
+    // Output Jemaat/Stage/OBS menerima stream ini melalui PeerJS/WebRTC.
+    let cameraStream = null;
+    let cameraMediaConnections = {};
+    let registeredOutputPeers = {};
+    let outputMediaPeer = null;
+    let outputMediaDataConnection = null;
+    let outputMediaCall = null;
+    let outputViewMode = '';
+    let outputMasterPeerId = '';
+    let outputCurrentBackground = null;
+
     let myPeerId = '';
     let peer = null;
     let conn = null;
