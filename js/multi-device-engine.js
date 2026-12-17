@@ -333,6 +333,19 @@ function wppRenderDeviceList() {
             approve.addEventListener('click', () => approveWppRemoteDevice(deviceId));
             const reject = document.createElement('button'); reject.type = 'button'; reject.className = 'rounded-lg bg-gray-800 border border-gray-700 text-gray-300 text-[11px] font-semibold py-2'; reject.textContent = 'Tolak';
             reject.addEventListener('click', () => revokeWppRemoteDevice(deviceId)); actions.append(approve, reject); row.appendChild(actions);
+        } else if (device.status === 'revoked') {
+            const note = document.createElement('p');
+            note.className = 'text-[10px] text-gray-500';
+            note.textContent = 'Akses perangkat ini sedang dicabut. Pulihkan untuk meminta persetujuan ulang.';
+            row.appendChild(note);
+            if (device.uid === currentUser?.uid) {
+                const recover = document.createElement('button');
+                recover.type = 'button';
+                recover.className = 'w-full rounded-lg bg-amber-700 hover:bg-amber-600 text-white text-[10px] font-semibold py-2';
+                recover.textContent = 'Pulihkan Akses';
+                recover.addEventListener('click', () => recoverWppRemoteDevice(deviceId));
+                row.appendChild(recover);
+            }
         } else if (device.status === 'approved') {
             const trusted = wppTrustedApprovals[deviceId], permissions = trusted?.permissions || device.permissions || {};
             const wrap = document.createElement('div'); wrap.className = 'grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2 border-t border-gray-800 pt-2';
@@ -542,11 +555,40 @@ async function updateWppRemotePermissions(deviceId, permissions) {
 }
 async function revokeWppRemoteDevice(deviceId) {
     if (!wppIsMaster || !wppSessionRef) return;
+    const device = wppSessionData?.devices?.[deviceId];
+    if (!device || device.uid !== currentUser?.uid) {
+        showToast('Akses Ditolak', 'Perangkat tidak termasuk dalam akun gereja yang sedang aktif.', 'warning');
+        return;
+    }
     delete wppTrustedApprovals[deviceId]; wppSaveTrustedApprovals();
     try {
         await wppSessionRef.child('devices/' + deviceId).update({ status: 'revoked', revokedAt: firebase.database.ServerValue.TIMESTAMP });
         showToast('Akses Dicabut', 'Perangkat tidak dapat mengirim perintah lagi.', 'success');
     } catch (error) { showToast('Gagal Mencabut Akses', error.message, 'error'); }
+    wppUpdateUi();
+}
+
+async function recoverWppRemoteDevice(deviceId) {
+    if (!wppIsMaster || !wppSessionRef) return;
+    const device = wppSessionData?.devices?.[deviceId];
+    if (!device || device.status !== 'revoked' || device.uid !== currentUser?.uid) {
+        showToast('Pemulihan Tidak Diizinkan', 'Hanya perangkat gereja yang tercatat dan sedang dicabut yang dapat dipulihkan.', 'warning');
+        return;
+    }
+    // Remove the local trust decision and move the existing device back to
+    // pending. The Master must explicitly approve it again before commands work.
+    delete wppTrustedApprovals[deviceId];
+    wppSaveTrustedApprovals();
+    try {
+        await wppSessionRef.child('devices/' + deviceId).update({
+            status: 'pending',
+            revokedAt: null,
+            reapprovalRequired: true
+        });
+        showToast('Akses Dipulihkan', 'Perangkat kembali berstatus menunggu persetujuan. Tekan Setujui untuk mengaktifkannya.', 'success');
+    } catch (error) {
+        showToast('Gagal Memulihkan Akses', error.message || 'Status perangkat tidak dapat dipulihkan.', 'error');
+    }
     wppUpdateUi();
 }
 
