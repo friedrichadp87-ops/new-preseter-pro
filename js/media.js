@@ -311,6 +311,10 @@ function updateSermonDisplayClearButtonUI() {
     }
 
     function selectSermonSlide(idx) {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            sendWppRemoteCommand('SELECT_SERMON_SLIDE', { index: Number(idx) });
+            return;
+        }
         turnOffCamera();
         actionStates.clear = false;
         updateActionButtonsUI();
