@@ -105,9 +105,16 @@ function enterAppMode(mode) {
             operatorSwitch.classList.remove('hidden');
             operatorSwitch.classList.add('flex');
         }
-        // Peer dan remote cloud hanya aktif setelah Operator benar-benar dipilih.
+        // Satu dashboard Operator dipakai oleh Master maupun perangkat Remote.
+        // Remote memakai URL multiRemote=1 dan meneruskan klik ke PC Master.
         if (typeof initPeer === 'function') initPeer();
-        if (typeof startRemoteCloudControl === 'function') startRemoteCloudControl();
+        if (typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode()) {
+            if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
+            if (typeof startWppMultiDeviceEngine === 'function') startWppMultiDeviceEngine('remote_operator');
+        } else {
+            if (typeof startRemoteCloudControl === 'function') startRemoteCloudControl();
+            if (typeof startWppMultiDeviceEngine === 'function') startWppMultiDeviceEngine('operator');
+        }
         showToast('Mode Operator', 'Dashboard utama WebPresenter Pro siap digunakan.', 'success');
         return;
     }
@@ -351,6 +358,14 @@ function updateChurchName(val) {
 }
 
 function switchTab(tabName) {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        const remoteActions = {
+            alkitab: 'OPEN_BIBLE',
+            media: 'OPEN_BACKGROUND',
+            pengaturan: 'OPEN_SYSTEM_SETTINGS'
+        };
+        if (remoteActions[tabName]) sendWppRemoteCommand(remoteActions[tabName], {});
+    }
     const tabs = ['alkitab', 'lagu', 'khotbah', 'warta', 'playlist', 'media', 'motion', 'remote', 'pengaturan'];
     tabs.forEach(t => {
         const btn = document.getElementById(`btn-tab-${t}`);
