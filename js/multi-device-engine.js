@@ -408,18 +408,59 @@ function wppAttachMasterCommandListener() {
 }
 async function wppProcessMasterCommand(id, command) {
     if (!id || !command || !wppIsMaster || !wppSessionRef) return;
-    const startedAt = Number(wppSessionData?.master?.startedAt || 0), createdAt = Number(command.createdAt || 0);
-    const senderId = String(command.senderId || ''), action = String(command.action || '').toUpperCase(), permission = wppActionPermission(action);
-    if (!createdAt || createdAt < startedAt) { await wppSessionRef.child('commands/' + id).remove(); return; }
-    const device = wppSessionData?.devices?.[senderId], trusted = wppTrustedApprovals[senderId];
-    const approved = Boolean(device && device.status === 'approved' && device.uid === command.senderUid && command.senderUid === currentUser?.uid && trusted?.status === 'approved' && trusted.uid === command.senderUid && trusted.publicKey && device.publicKey === trusted.publicKey);
+    const commandRef = wppSessionRef.child('commands/' + id);
+    const startedAt = Number(wppSessionData?.master?.startedAt || 0);
+    const createdAt = Number(command.createdAt || 0);
+    if (!createdAt || createdAt < startedAt) {
+        await commandRef.remove();
+        return;
+    }
+
+    // Claim sebelum menjalankan tindakan agar reconnect/refresh tidak memproses command dua kali.
+    const claim = await commandRef.transaction(current => {
+        if (!current || (current.status && current.status !== 'queued')) return;
+        return Object.assign({}, current, {
+            status: 'processing',
+            processingBy: WPP_MASTER_TAB_ID,
+            processingAt: wppNow()
+        });
+    }, undefined, false);
+    if (!claim.committed) return;
+    const claimedCommand = claim.snapshot.val();
+    if (!claimedCommand || !wppIsMaster) {
+        await commandRef.remove();
+        return;
+    }
+
+    const senderId = String(claimedCommand.senderId || '');
+    const action = String(claimedCommand.action || '').toUpperCase();
+    const permission = wppActionPermission(action);
+    const device = wppSessionData?.devices?.[senderId];
+    const trusted = wppTrustedApprovals[senderId];
+    const approved = Boolean(device && device.status === 'approved' && device.uid === claimedCommand.senderUid && claimedCommand.senderUid === currentUser?.uid && trusted?.status === 'approved' && trusted.uid === claimedCommand.senderUid && trusted.publicKey && device.publicKey === trusted.publicKey);
     const permitted = Boolean(approved && permission && device.permissions?.[permission] === true && trusted.permissions?.[permission] === true);
-    const signedData = { action, payload: command.payload || {}, senderId, senderUid: command.senderUid, createdAt };
-    const signatureValid = permitted && await wppVerifyRemoteCommand(trusted.publicKey, signedData, command.signature);
-    if (!permitted || !signatureValid) { await wppSessionRef.child('commands/' + id).remove(); console.warn('Perintah ditolak oleh validasi Master (approval, izin, atau tanda tangan).', senderId, action); return; }
-    try { await wppExecuteMasterAction(action, command.payload || {}); }
-    catch (error) { console.error('Perintah ' + action + ' gagal di PC Master.', error); showToast('Perintah Remote Gagal', error.message || action, 'error'); }
-    finally { await wppSessionRef.child('commands/' + id).remove(); }
+    const signedData = {
+        action,
+        payload: claimedCommand.payload || {},
+        senderId,
+        senderUid: claimedCommand.senderUid,
+        createdAt
+    };
+    const signatureValid = permitted && await wppVerifyRemoteCommand(trusted.publicKey, signedData, claimedCommand.signature);
+    if (!permitted || !signatureValid) {
+        await commandRef.remove();
+        console.warn('Perintah ditolak oleh validasi Master (approval, izin, atau tanda tangan).', senderId, action);
+        return;
+    }
+
+    try {
+        await wppExecuteMasterAction(action, claimedCommand.payload || {});
+    } catch (error) {
+        console.error('Perintah ' + action + ' gagal di PC Master.', error);
+        showToast('Perintah Remote Gagal', error.message || action, 'error');
+    } finally {
+        await commandRef.remove();
+    }
 }
 async function wppExecuteMasterAction(action, payload) {
     switch (action) {
