@@ -155,7 +155,7 @@ async function assistantPdfRenderFileList() {
         openButton.title = file.name;
         const icon = document.createElement('span');
         icon.className = 'shrink-0 text-rose-400';
-        icon.innerHTML = '<i data-lucide="file-pdf" class="w-4 h-4"></i>';
+        icon.innerHTML = '<i data-lucide="file-text" class="w-4 h-4"></i>';
         const title = document.createElement('span');
         title.textContent = file.name;
         const meta = document.createElement('span');
