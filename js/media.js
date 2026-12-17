@@ -11,6 +11,19 @@ function updateCameraButtonUI() {
     const txt = document.getElementById('txt-camera-live');
     if (!btn || !txt) return;
 
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        const cameraOn = wppLiveStateCache?.cameraOn === true;
+        const canUse = wppRemoteStatus === 'approved' && wppRemotePermissions.camera === true;
+        btn.disabled = !canUse;
+        btn.className = cameraOn
+            ? "bg-rose-700 text-white border border-rose-600 rounded-xl py-3 flex flex-col items-center justify-center gap-1 transition"
+            : "bg-gray-800 hover:bg-gray-700 text-purple-400 border border-gray-700 rounded-xl py-3 flex flex-col items-center justify-center gap-1 transition";
+        txt.textContent = cameraOn ? "Kamera PC On" : "Kamera PC Off";
+        btn.title = "Mengendalikan kamera komputer Master, bukan kamera perangkat ini.";
+        btn.setAttribute('aria-pressed', cameraOn ? 'true' : 'false');
+        return;
+    }
+
     // Jika komputer lain sedang menjadi Master, tombol ini adalah remote camera
     // dan tidak boleh meminta webcam perangkat pengendali.
     if (hasRemoteMasterOnAnotherDevice()) {
@@ -36,6 +49,11 @@ function updateCameraButtonUI() {
 }
 
 function toggleLiveCamera() {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        const cameraOn = wppLiveStateCache?.cameraOn === true;
+        sendWppRemoteCommand(cameraOn ? 'CAMERA_OFF' : 'CAMERA_ON', {});
+        return;
+    }
     // Pada perangkat pengendali, selalu kirim perintah ke Master aktif.
     // Jangan membaca getUserMedia dari perangkat yang sedang me-remote.
     if (hasRemoteMasterOnAnotherDevice()) {
@@ -345,6 +363,7 @@ function initMediaDB() {
         request.onsuccess = () => {
             mediaGalleryArray = request.result || [];
             renderMediaGallery();
+            if (typeof publishWppMasterCatalog === 'function') publishWppMasterCatalog();
         };
     }
 
@@ -371,6 +390,11 @@ function initMediaDB() {
     }
 
     async function handleGalleryUpload(event) {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            showToast('Perpustakaan Master', 'Upload background dilakukan pada PC Master. Pilih item dari katalog yang dibagikan.', 'warning');
+            if (event?.target) event.target.value = '';
+            return;
+        }
         const files = Array.from(event.target.files);
         if (files.length === 0) return;
 
@@ -388,6 +412,7 @@ function initMediaDB() {
     function renderMediaGallery() {
         const container = document.getElementById('media-gallery-container');
         if (!container) return;
+        if (typeof wppUpdateRemoteMediaGallery === 'function' && wppUpdateRemoteMediaGallery(container)) return;
 
         if (mediaGalleryArray.length === 0) {
             container.innerHTML = `
@@ -528,6 +553,10 @@ function applyLiveBackgroundStyles(element, bgObj) {
 
 
 function applyBg(type, value) {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            wppSendBackgroundSelection(type, value);
+            return;
+        }
         configBg = { type: type, value: value };
         const monJemaatBg = document.getElementById('monitor-jemaat-bg');
         if(monJemaatBg) applyLiveBackgroundStyles(monJemaatBg, configBg);
