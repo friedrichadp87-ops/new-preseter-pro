@@ -22,6 +22,86 @@ let wppDevicePresenceRef = null, wppServerTimeOffset = 0, wppMultiDeviceRole = '
 let wppRemoteStatus = 'offline', wppRemotePermissions = {}, wppRemoteMasterName = '', wppRemoteDeviceRecord = null;
 let wppMasterCommandQueue = Promise.resolve(), wppTrustedApprovals = {};
 let wppCatalogCache = { backgrounds: [], pdfs: [], cameras: [], videos: [] }, wppLiveStateCache = null, wppMultiDeviceStarted = false;
+let wppDeviceKeyPair = null;
+let wppDevicePublicKeyCache = '';
+function wppDeviceKeyStorageKey() {
+    return 'wppDeviceSigningKeyV1:' + activeGerejaId + ':' + currentUser.uid + ':' + remoteDeviceId;
+}
+function wppBytesToBase64(buffer) {
+    let binary = '';
+    new Uint8Array(buffer).forEach(byte => { binary += String.fromCharCode(byte); });
+    return btoa(binary);
+}
+function wppBase64ToBytes(value) {
+    const binary = atob(String(value || ''));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+}
+function wppCanonicalJson(value) {
+    if (value === null || typeof value !== 'object') return JSON.stringify(value);
+    if (Array.isArray(value)) return '[' + value.map(wppCanonicalJson).join(',') + ']';
+    return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + wppCanonicalJson(value[key])).join(',') + '}';
+}
+async function wppGetDeviceKeyPair() {
+    if (wppDeviceKeyPair) return wppDeviceKeyPair;
+    if (!window.crypto?.subtle) throw new Error('Browser ini tidak mendukung kunci keamanan Remote. Gunakan Chrome/Edge melalui HTTPS.');
+    const storageKey = wppDeviceKeyStorageKey();
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch (_) {}
+    if (saved?.privateJwk && saved?.publicKey) {
+        try {
+            const privateKey = await crypto.subtle.importKey(
+                'jwk', saved.privateJwk,
+                { name: 'ECDSA', namedCurve: 'P-256' },
+                false, ['sign']
+            );
+            wppDeviceKeyPair = { privateKey, publicKey: saved.publicKey };
+            wppDevicePublicKeyCache = saved.publicKey;
+            return wppDeviceKeyPair;
+        } catch (error) {
+            console.warn('Kunci perangkat Remote lama tidak dapat dibuka. Membuat kunci baru.', error);
+        }
+    }
+    const pair = await crypto.subtle.generateKey(
+        { name: 'ECDSA', namedCurve: 'P-256' },
+        true,
+        ['sign', 'verify']
+    );
+    const privateJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+    const publicKey = wppBytesToBase64(await crypto.subtle.exportKey('raw', pair.publicKey));
+    localStorage.setItem(storageKey, JSON.stringify({ privateJwk, publicKey }));
+    wppDeviceKeyPair = { privateKey: pair.privateKey, publicKey };
+    wppDevicePublicKeyCache = publicKey;
+    return wppDeviceKeyPair;
+}
+async function wppSignRemoteCommand(command) {
+    const pair = await wppGetDeviceKeyPair();
+    const bytes = new TextEncoder().encode(wppCanonicalJson(command));
+    const signature = await crypto.subtle.sign(
+        { name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, bytes
+    );
+    return wppBytesToBase64(signature);
+}
+async function wppVerifyRemoteCommand(publicKey, command, signature) {
+    if (!window.crypto?.subtle || !publicKey || !signature) return false;
+    try {
+        const key = await crypto.subtle.importKey(
+            'raw', wppBase64ToBytes(publicKey),
+            { name: 'ECDSA', namedCurve: 'P-256' },
+            false, ['verify']
+        );
+        const bytes = new TextEncoder().encode(wppCanonicalJson(command));
+        return await crypto.subtle.verify(
+            { name: 'ECDSA', hash: 'SHA-256' }, key,
+            wppBase64ToBytes(signature), bytes
+        );
+    } catch (error) {
+        console.warn('Tanda tangan perangkat Remote tidak valid.', error);
+        return false;
+    }
+}
+
 
 function wppIsMultiRemoteMode() { return new URLSearchParams(window.location.search).get('multiRemote') === '1'; }
 function isWppRemoteDevice() { return wppIsMultiRemoteMode() && wppMultiDeviceRole === 'remote_operator'; }
@@ -181,7 +261,15 @@ async function sendWppRemoteCommand(action, payload = {}) {
     }
     const ref = wppSessionRef.child('commands').push();
     try {
-        await ref.set({ action: String(action).toUpperCase(), payload: payload && typeof payload === 'object' ? payload : {}, senderId: remoteDeviceId, senderUid: currentUser.uid, createdAt: firebase.database.ServerValue.TIMESTAMP });
+        const commandData = {
+            action: String(action).toUpperCase(),
+            payload: payload && typeof payload === 'object' ? payload : {},
+            senderId: remoteDeviceId,
+            senderUid: currentUser.uid,
+            createdAt: wppNow()
+        };
+        const signature = await wppSignRemoteCommand(commandData);
+        await ref.set(Object.assign({}, commandData, { signature }));
         await wppSessionRef.child('devices/' + remoteDeviceId + '/lastSeen').set(firebase.database.ServerValue.TIMESTAMP);
         return true;
     } catch (error) { showToast('Remote Error', error.message || 'Perintah tidak dapat dikirim.', 'error'); return false; }
@@ -230,7 +318,11 @@ function wppHandleRemoteSessionUpdate() {
     if (master.deviceId === remoteDeviceId) { wppRemoteStatus = 'offline'; return; }
     const existing = wppSessionData.devices?.[remoteDeviceId] || null;
     if (existing?.status === 'revoked') { wppRemoteStatus = 'revoked'; wppRemoteDeviceRecord = existing; wppRemotePermissions = {}; return; }
-    if (!existing) { wppRemoteStatus = 'pending'; wppRegisterRemoteDevice().catch(error => console.warn('Pairing Remote gagal.', error)); return; }
+    if (!existing || !existing.publicKey || !wppDevicePublicKeyCache || existing.publicKey !== wppDevicePublicKeyCache) {
+        wppRemoteStatus = 'pending';
+        wppRegisterRemoteDevice().catch(error => console.warn('Pairing Remote gagal.', error));
+        return;
+    }
     wppRemoteDeviceRecord = existing; wppRemoteStatus = existing.status || 'pending';
     wppRemotePermissions = existing.status === 'approved' ? (existing.permissions || {}) : {};
     wppLiveStateCache = wppSessionData.liveState || null; wppCatalogCache = wppSessionData.masterCatalog || { backgrounds: [], pdfs: [], cameras: [], videos: [] };
@@ -239,13 +331,19 @@ function wppHandleRemoteSessionUpdate() {
 async function wppRegisterRemoteDevice() {
     if (!isWppRemoteDevice() || !wppSessionRef || !wppIsMasterOnline()) return;
     const existing = wppSessionData?.devices?.[remoteDeviceId]; if (existing?.status === 'revoked') return;
+    const keyPair = await wppGetDeviceKeyPair();
+    const sameDeviceKey = existing?.publicKey === keyPair.publicKey;
+    const nextStatus = existing?.status === 'approved' && sameDeviceKey ? 'approved' : 'pending';
     await wppSessionRef.child('devices/' + remoteDeviceId).set({
         uid: currentUser.uid, name: wppDeviceName(), role: 'remote_operator',
-        status: existing?.status === 'approved' ? 'approved' : 'pending',
-        lastSeen: firebase.database.ServerValue.TIMESTAMP, permissions: existing?.permissions || wppDefaultPermissions()
+        status: nextStatus,
+        publicKey: keyPair.publicKey,
+        lastSeen: firebase.database.ServerValue.TIMESTAMP,
+        permissions: existing?.permissions || wppDefaultPermissions()
     });
-    wppRemoteStatus = existing?.status === 'approved' ? 'approved' : 'pending';
-    wppRemotePermissions = existing?.permissions || {}; wppUpdateUi();
+    wppRemoteStatus = nextStatus;
+    wppRemotePermissions = nextStatus === 'approved' ? (existing?.permissions || {}) : {};
+    wppUpdateUi();
 }
 function wppStartRemoteHeartbeat() {
     if (wppRemoteHeartbeatTimer || !wppSessionRef || !isWppRemoteDevice()) return;
@@ -269,8 +367,12 @@ function wppStopRemoteHeartbeat() {
 async function approveWppRemoteDevice(deviceId) {
     if (!wppIsMaster || !wppSessionRef) return;
     const device = wppSessionData?.devices?.[deviceId]; if (!device || device.status !== 'pending' || device.uid !== currentUser?.uid) return;
+    if (typeof device.publicKey !== 'string' || !device.publicKey) {
+        showToast('Pairing Belum Siap', 'Perangkat Remote harus mendaftarkan kunci keamanan sebelum disetujui.', 'warning');
+        return;
+    }
     const permissions = wppDefaultPermissions();
-    wppTrustedApprovals[deviceId] = { status: 'approved', uid: device.uid, name: device.name || 'Perangkat Remote', permissions, approvedAt: wppNow() };
+    wppTrustedApprovals[deviceId] = { status: 'approved', uid: device.uid, name: device.name || 'Perangkat Remote', publicKey: device.publicKey, permissions, approvedAt: wppNow() };
     wppSaveTrustedApprovals();
     try {
         await wppSessionRef.child('devices/' + deviceId).update({ status: 'approved', permissions, approvedAt: firebase.database.ServerValue.TIMESTAMP });
@@ -310,9 +412,11 @@ async function wppProcessMasterCommand(id, command) {
     const senderId = String(command.senderId || ''), action = String(command.action || '').toUpperCase(), permission = wppActionPermission(action);
     if (!createdAt || createdAt < startedAt) { await wppSessionRef.child('commands/' + id).remove(); return; }
     const device = wppSessionData?.devices?.[senderId], trusted = wppTrustedApprovals[senderId];
-    const approved = Boolean(device && device.status === 'approved' && device.uid === command.senderUid && command.senderUid === currentUser?.uid && trusted?.status === 'approved' && trusted.uid === command.senderUid);
+    const approved = Boolean(device && device.status === 'approved' && device.uid === command.senderUid && command.senderUid === currentUser?.uid && trusted?.status === 'approved' && trusted.uid === command.senderUid && trusted.publicKey && device.publicKey === trusted.publicKey);
     const permitted = Boolean(approved && permission && device.permissions?.[permission] === true && trusted.permissions?.[permission] === true);
-    if (!permitted) { await wppSessionRef.child('commands/' + id).remove(); console.warn('Perintah ditolak oleh validasi Master.', senderId, action); return; }
+    const signedData = { action, payload: command.payload || {}, senderId, senderUid: command.senderUid, createdAt };
+    const signatureValid = permitted && await wppVerifyRemoteCommand(trusted.publicKey, signedData, command.signature);
+    if (!permitted || !signatureValid) { await wppSessionRef.child('commands/' + id).remove(); console.warn('Perintah ditolak oleh validasi Master (approval, izin, atau tanda tangan).', senderId, action); return; }
     try { await wppExecuteMasterAction(action, command.payload || {}); }
     catch (error) { console.error('Perintah ' + action + ' gagal di PC Master.', error); showToast('Perintah Remote Gagal', error.message || action, 'error'); }
     finally { await wppSessionRef.child('commands/' + id).remove(); }
