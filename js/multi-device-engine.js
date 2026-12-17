@@ -13,7 +13,8 @@ const WPP_ACTION_PERMISSION = {
     NEXT_SLIDE: 'slides', PREV_SLIDE: 'slides', SELECT_SLIDE: 'slides', SELECT_SERMON_SLIDE: 'slides', TOGGLE_ACTION: 'slides',
     OPEN_BIBLE: 'bible', SHOW_BIBLE_VERSE: 'bible', OPEN_BACKGROUND: 'background', SELECT_BACKGROUND: 'background',
     CAMERA_ON: 'camera', CAMERA_OFF: 'camera', OPEN_PDF: 'pdf', PDF_NEXT_PAGE: 'pdf', PDF_PREV_PAGE: 'pdf',
-    SWITCH_VIDEO_SOURCE: 'mediaAudio', AUDIO_TOGGLE: 'mediaAudio', OPEN_SYSTEM_SETTINGS: 'systemSettings'
+    SWITCH_VIDEO_SOURCE: 'mediaAudio', AUDIO_TOGGLE: 'mediaAudio', OPEN_SYSTEM_SETTINGS: 'systemSettings',
+    SET_FONT_SIZE: 'systemSettings', SET_CHURCH_NAME: 'systemSettings', SET_MOTION_SETTING: 'systemSettings'
 };
 let wppSessionRef = null, wppSessionCallback = null, wppSessionData = null;
 let wppCommandRef = null, wppCommandCallback = null, wppMasterHeartbeatTimer = null, wppRemoteHeartbeatTimer = null;
@@ -34,7 +35,7 @@ function wppDeviceName() {
     return platform + (/android|iphone|ipad|mobile/i.test(navigator.userAgent || '') ? ' · Mobile' : ' · Desktop');
 }
 function wppDefaultPermissions() {
-    return { slides: true, bible: true, background: true, camera: true, pdf: true, mediaAudio: true, systemSettings: false };
+    return { slides: true, bible: true, background: true, camera: true, pdf: false, mediaAudio: true, systemSettings: false };
 }
 function wppGetApprovalStorageKey() { return WPP_APPROVALS_KEY_PREFIX + ':' + activeGerejaId + ':' + (currentUser?.uid || 'anonymous'); }
 function wppLoadTrustedApprovals() {
@@ -101,6 +102,11 @@ function wppUpdateUi() {
         }
     } else if (banner) banner.classList.add('hidden');
     wppRenderDeviceList();
+    if (isWppRemoteDevice()) {
+        const settingsPanel = document.getElementById('panel-pengaturan');
+        const settingsAllowed = wppRemoteStatus === 'approved' && wppRemotePermissions.systemSettings === true;
+        if (settingsPanel) settingsPanel.querySelectorAll('input, select, textarea, button').forEach(control => { control.disabled = !settingsAllowed; });
+    }
     if (isWppRemoteDevice() && typeof updateCameraButtonUI === 'function') updateCameraButtonUI();
     if (isWppRemoteDevice() && typeof renderMediaGallery === 'function') renderMediaGallery();
 }
@@ -146,6 +152,11 @@ function wppRenderDeviceList() {
     });
 }
 
+let wppRemoteSettingTimer = null;
+function wppQueueRemoteSetting(action, payload) {
+    if (wppRemoteSettingTimer) clearTimeout(wppRemoteSettingTimer);
+    wppRemoteSettingTimer = setTimeout(() => sendWppRemoteCommand(action, payload), 280);
+}
 function wppActionPermission(action) { return WPP_ACTION_PERMISSION[String(action || '').toUpperCase()] || ''; }
 function wppCanRemotePerform(action) {
     if (!isWppRemoteDevice()) return false;
@@ -340,6 +351,28 @@ async function wppExecuteMasterAction(action, payload) {
             return loadVerseToQueue(payload);
         case 'OPEN_BACKGROUND': return switchTab('media');
         case 'OPEN_SYSTEM_SETTINGS': return switchTab('pengaturan');
+        case 'SET_FONT_SIZE':
+            if (!['jemaat', 'stage'].includes(payload.target)) throw new Error('Target ukuran font tidak valid.');
+            return changeFontSize(payload.target, String(payload.value));
+        case 'SET_CHURCH_NAME': return updateChurchName(String(payload.value || ''));
+        case 'SET_MOTION_SETTING': {
+            const value = payload.value;
+            if (payload.key === 'preset') return selectWorshipMotionPreset(String(value));
+            if (payload.key === 'enabled') return changeWorshipMotionEnabled(Boolean(value));
+            if (payload.key === 'duration') return changeWorshipMotionDuration(Number(value));
+            if (payload.key === 'trigger') return changeWorshipMotionTrigger(String(value));
+            if (payload.key === 'bundle' && value && typeof value === 'object') {
+                if (Object.prototype.hasOwnProperty.call(WORSHIP_MOTION_PRESETS, value.preset)) worshipMotionPreset = value.preset;
+                worshipMotionEnabled = value.enabled !== false;
+                worshipMotionDuration = Math.max(200, Math.min(1500, Number(value.duration) || 750));
+                worshipMotionTrigger = value.trigger === 'song-start' ? 'song-start' : 'every-slide';
+                worshipMotionConfigOpen = true;
+                renderWorshipMotionPanel();
+                saveWorshipMotionSettings();
+                return;
+            }
+            throw new Error('Pengaturan Motion tidak valid.');
+        }
         case 'OPEN_PDF': case 'PDF_NEXT_PAGE': case 'PDF_PREV_PAGE':
             throw new Error('PDF masih berada di ruang WL/Pengkhotbah lokal dan belum memiliki output presentasi Operator Master.');
         case 'AUDIO_TOGGLE':
