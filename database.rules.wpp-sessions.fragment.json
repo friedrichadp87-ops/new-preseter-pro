@@ -3,7 +3,7 @@
     "wpp_sessions": {
       "$churchId": {
         "activeSession": {
-          ".read": "auth != null && data.child('ownerUid').val() === auth.uid",
+          ".read": "auth != null && (!data.exists() || data.child('ownerUid').val() === auth.uid)",
           "ownerUid": {
             ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && newData.val() === auth.uid))",
             ".validate": "newData.isString()"
