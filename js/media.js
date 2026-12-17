@@ -262,6 +262,7 @@ function updateSermonDisplayClearButtonUI() {
                     broadcastState();
                 }
                 renderSermonList();
+                if (typeof publishWppMasterCatalog === 'function') publishWppMasterCatalog();
                 showToast("Dihapus", "Seluruh slide khotbah berhasil dikosongkan.", "success");
             };
         }
