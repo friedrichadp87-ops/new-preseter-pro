@@ -184,9 +184,26 @@ function wppUpdateUi() {
     } else if (banner) banner.classList.add('hidden');
     wppRenderDeviceList();
     if (isWppRemoteDevice()) {
+        const approved = wppRemoteStatus === 'approved';
         const settingsPanel = document.getElementById('panel-pengaturan');
-        const settingsAllowed = wppRemoteStatus === 'approved' && wppRemotePermissions.systemSettings === true;
-        if (settingsPanel) settingsPanel.querySelectorAll('input, select, textarea, button').forEach(control => { control.disabled = !settingsAllowed; });
+        const settingsAllowed = approved && wppRemotePermissions.systemSettings === true;
+        if (settingsPanel) {
+            settingsPanel.querySelectorAll('input, select, textarea, button').forEach(control => {
+                control.disabled = !settingsAllowed || control.type === 'file';
+            });
+            settingsPanel.querySelectorAll('input[type="file"], [data-library-upload-only], [data-library-editor-only]').forEach(control => {
+                control.disabled = true;
+                control.classList.add('opacity-40');
+            });
+        }
+        const mediaPanel = document.getElementById('panel-media');
+        if (mediaPanel) {
+            mediaPanel.querySelectorAll('input[type="file"]').forEach(control => { control.disabled = true; });
+            const clearButton = mediaPanel.querySelector('button[onclick="clearMediaGallery()"]');
+            if (clearButton) clearButton.classList.add('hidden');
+        }
+        const mediaUpload = document.getElementById('media-gallery-input');
+        if (mediaUpload) mediaUpload.disabled = true;
     }
     if (isWppRemoteDevice() && typeof updateCameraButtonUI === 'function') updateCameraButtonUI();
     if (isWppRemoteDevice() && typeof renderMediaGallery === 'function') renderMediaGallery();
@@ -195,8 +212,15 @@ function wppUpdateUi() {
 
 function wppRenderDeviceList() {
     const container = document.getElementById('wpp-device-list');
-    if (!container || isWppRemoteDevice() || !wppIsMaster) return;
+    if (!container || isWppRemoteDevice()) return;
     container.replaceChildren();
+    if (!wppIsMaster) {
+        const status = document.createElement('p');
+        status.className = 'text-[11px] text-gray-500 py-3 text-center';
+        status.textContent = 'Daftar perangkat akan tersedia setelah sesi Master dimulai.';
+        container.appendChild(status);
+        return;
+    }
     const entries = Object.entries(wppSessionData?.devices || {});
     if (!entries.length) {
         const empty = document.createElement('p'); empty.className = 'text-[11px] text-gray-500 py-3 text-center';
