@@ -11,7 +11,7 @@ const WPP_PERMISSION_LABELS = {
 };
 const WPP_ACTION_PERMISSION = {
     NEXT_SLIDE: 'slides', PREV_SLIDE: 'slides', SELECT_SLIDE: 'slides', SELECT_SERMON_SLIDE: 'slides', SELECT_SONG: 'slides', OPEN_SONGS: 'slides', TOGGLE_ACTION: 'slides',
-    OPEN_BIBLE: 'bible', SHOW_BIBLE_VERSE: 'bible', OPEN_BACKGROUND: 'background', SELECT_BACKGROUND: 'background',
+    OPEN_BIBLE: 'bible', SELECT_BIBLE_TRANSLATION: 'bible', SHOW_BIBLE_VERSE: 'bible', OPEN_BACKGROUND: 'background', SELECT_BACKGROUND: 'background',
     CAMERA_ON: 'camera', CAMERA_OFF: 'camera', OPEN_PDF: 'pdf', PDF_NEXT_PAGE: 'pdf', PDF_PREV_PAGE: 'pdf',
     SWITCH_VIDEO_SOURCE: 'mediaAudio', AUDIO_TOGGLE: 'mediaAudio', OPEN_SYSTEM_SETTINGS: 'systemSettings',
     SET_FONT_SIZE: 'systemSettings', SET_CHURCH_NAME: 'systemSettings', SET_MOTION_SETTING: 'systemSettings'
@@ -227,6 +227,25 @@ function wppUpdateUi() {
         }
         const mediaUpload = document.getElementById('media-gallery-input');
         if (mediaUpload) mediaUpload.disabled = true;
+        const tabAccess = {
+            alkitab: bibleAllowed,
+            lagu: slideAllowed,
+            khotbah: slideAllowed,
+            warta: false,
+            playlist: slideAllowed,
+            media: approved && (wppRemotePermissions.background === true || wppRemotePermissions.mediaAudio === true),
+            motion: approved && wppRemotePermissions.systemSettings === true,
+            remote: false,
+            pengaturan: approved && wppRemotePermissions.systemSettings === true
+        };
+        Object.entries(tabAccess).forEach(([tab, allowed]) => {
+            const tabButton = document.getElementById('btn-tab-' + tab);
+            if (tabButton) {
+                tabButton.disabled = !allowed;
+                tabButton.classList.toggle('opacity-35', !allowed);
+                tabButton.title = allowed ? '' : 'Izin fitur ini belum diaktifkan oleh Operator Master.';
+            }
+        });
     }
     if (isWppRemoteDevice() && typeof updateCameraButtonUI === 'function') updateCameraButtonUI();
     if (isWppRemoteDevice() && typeof renderMediaGallery === 'function') renderMediaGallery();
@@ -753,6 +772,7 @@ async function wppExecuteMasterAction(action, payload) {
             throw new Error('Pilihan background tidak valid.');
         }
         case 'SWITCH_VIDEO_SOURCE': {
+            if (payload.videoId === 'current' && configBg?.type === 'video' && configBg.value) return applyBg('video', configBg.value);
             const video = (mediaGalleryArray || []).find(entry => 'library:' + entry.id === payload.videoId && entry.type === 'video');
             if (!video) throw new Error('Video tidak ditemukan di galeri PC Master.');
             return applyBg('video', video.data);
