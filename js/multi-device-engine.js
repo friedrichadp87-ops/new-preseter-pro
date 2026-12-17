@@ -385,9 +385,14 @@ function wppStartSessionListener() {
             const master = wppSessionData?.master;
             wppIsMaster = Boolean(wppIsMaster && localStorage.getItem(WPP_MASTER_TAB_LOCK_KEY) === WPP_MASTER_TAB_ID && master && master.deviceId === remoteDeviceId && master.status === 'online');
             if (wppIsMaster) {
-                wppAttachMasterCommandListener(); wppStartMasterHeartbeat();
-                wppPublishMasterCatalog(); wppPublishLiveState();
-            } else { wppStopMasterHeartbeat(); wppDetachMasterCommandListener(); }
+                // Listener sesi hanya menjaga lease/antrean. Jangan publish state dari
+                // callback ini karena setiap publish akan memicu callback yang sama lagi.
+                wppAttachMasterCommandListener();
+                wppStartMasterHeartbeat();
+            } else {
+                wppStopMasterHeartbeat();
+                wppDetachMasterCommandListener();
+            }
         }
         wppUpdateUi();
     };
