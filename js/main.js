@@ -110,7 +110,7 @@ function enterAppMode(mode) {
         }
         // Satu dashboard Operator dipakai oleh Master maupun perangkat Remote.
         // Remote memakai URL multiRemote=1 dan meneruskan klik ke PC Master.
-        if (typeof initPeer === 'function') initPeer();
+        if (!(typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode()) && typeof initPeer === 'function') initPeer();
         if (typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode()) {
             if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
             if (typeof startWppMultiDeviceEngine === 'function') startWppMultiDeviceEngine('remote_operator');
