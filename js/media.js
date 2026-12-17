@@ -164,11 +164,17 @@ function updateSermonDisplayClearButtonUI() {
         const label = document.getElementById('txt-sermon-display-clear');
         if (!button || !label) return;
 
-        const hasActiveSlide = currentMode === 'sermon' && Boolean(sermonSlidesArray[currentSermonIndex]);
-        button.disabled = !hasActiveSlide;
-        button.setAttribute('aria-pressed', sermonDisplayCleared ? 'true' : 'false');
+        const isRemote = typeof isWppRemoteDevice === 'function' && isWppRemoteDevice();
+        const remoteLive = isRemote ? (wppLiveStateCache || {}) : {};
+        const isCleared = isRemote ? remoteLive.sermonDisplayCleared === true : sermonDisplayCleared;
+        const hasActiveSlide = isRemote
+            ? remoteLive.mode === 'sermon' && Number(remoteLive.slideIndex) >= 0
+            : currentMode === 'sermon' && Boolean(sermonSlidesArray[currentSermonIndex]);
+        const hasPermission = !isRemote || (wppRemoteStatus === 'approved' && wppRemotePermissions.slides === true);
+        button.disabled = !hasActiveSlide || !hasPermission;
+        button.setAttribute('aria-pressed', isCleared ? 'true' : 'false');
 
-        if (sermonDisplayCleared) {
+        if (isCleared) {
             button.className = 'w-full bg-amber-700 hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed text-white border border-amber-600 rounded-lg px-3 py-2 text-[11px] font-semibold flex items-center justify-center gap-2 transition mb-3';
             label.textContent = 'Tampilkan Kembali Slide Khotbah';
             button.title = 'Tampilkan kembali gambar PPT yang sedang dipilih';
@@ -180,6 +186,10 @@ function updateSermonDisplayClearButtonUI() {
     }
 
     function toggleSermonDisplayClear() {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            sendWppRemoteCommand('SERMON_DISPLAY_CLEAR', {});
+            return;
+        }
         const hasActiveSlide = currentMode === 'sermon' && Boolean(sermonSlidesArray[currentSermonIndex]);
         if (!hasActiveSlide) {
             showToast('Tidak Ada Slide Aktif', 'Pilih salah satu gambar PPT khotbah terlebih dahulu.', 'warning');
@@ -223,6 +233,7 @@ function updateSermonDisplayClearButtonUI() {
             sermonSlidesArray = request.result || [];
             renderSermonList();
             updateSermonDisplayClearButtonUI();
+            if (typeof publishWppMasterCatalog === 'function') publishWppMasterCatalog();
         };
     }
 
@@ -279,6 +290,10 @@ function updateSermonDisplayClearButtonUI() {
         const container = document.getElementById('sermon-list-container');
         const badge = document.getElementById('sermon-counter-badge');
         if (!container) return;
+        if (typeof wppUpdateRemoteSermonList === 'function' && wppUpdateRemoteSermonList(container)) {
+            updateSermonDisplayClearButtonUI();
+            return;
+        }
 
         container.innerHTML = '';
         if (badge) badge.textContent = `${sermonSlidesArray.length} Slide`;
