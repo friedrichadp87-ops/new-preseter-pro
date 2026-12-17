@@ -775,7 +775,7 @@ function setScreenPickerLoading(mode) {
     count.textContent = 'Mendeteksi...';
     options.innerHTML = `
         <div class="py-10 flex flex-col items-center justify-center text-gray-500 text-xs">
-            <i data-lucide="loader-circle" class="w-6 h-6 mb-2 animate-spin ${isStage ? 'text-purple-400' : 'text-sky-400'}"></i>
+            <i data-lucide="loader" class="w-6 h-6 mb-2 animate-spin ${isStage ? 'text-purple-400' : 'text-sky-400'}"></i>
             Mendeteksi layar yang tersedia...
         </div>`;
 
