@@ -430,7 +430,7 @@ async function wppStartMasterSession() {
     }
     const ref = wppGetSessionRef(); if (!ref) return;
     const current = (await ref.once('value')).val() || {}, old = current.master;
-    const presence = old?.deviceId ? current.presence?.master?.[old.deviceId] : null;
+    const presence = old?.deviceId ? current.presence?.master?.[old.sessionId || old.deviceId] : null;
     const seen = Number(presence?.lastSeen || old?.lastSeen || old?.startedAt || 0);
     const looksOnline = old?.status === 'online' && seen > 0 && (wppNow() - seen) < 70000 && presence?.online !== false;
     let takeover = Boolean(old && old.deviceId !== remoteDeviceId && !looksOnline);
