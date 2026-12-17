@@ -280,6 +280,13 @@ function renderWorshipMotionPanel() {
 }
 
 function saveWorshipMotionSettings() {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        wppQueueRemoteSetting('SET_MOTION_SETTING', { key: 'bundle', value: {
+            enabled: worshipMotionEnabled !== false, preset: worshipMotionPreset,
+            duration: worshipMotionDuration, trigger: worshipMotionTrigger
+        }});
+        return;
+    }
     queueSettingsCloudUpdate({
         worshipMotionEnabled: worshipMotionEnabled !== false,
         worshipMotionPreset: worshipMotionPreset,
@@ -292,6 +299,10 @@ function saveWorshipMotionSettings() {
 
 function selectWorshipMotionPreset(preset) {
     if (!Object.prototype.hasOwnProperty.call(WORSHIP_MOTION_PRESETS, preset)) return;
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        sendWppRemoteCommand('SET_MOTION_SETTING', { key: 'preset', value: preset });
+        return;
+    }
     worshipMotionPreset = preset;
     worshipMotionTarget = 'jemaat';
     worshipMotionConfigOpen = true;
@@ -301,12 +312,20 @@ function selectWorshipMotionPreset(preset) {
 }
 
 function changeWorshipMotionEnabled(enabled) {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        sendWppRemoteCommand('SET_MOTION_SETTING', { key: 'enabled', value: Boolean(enabled) });
+        return;
+    }
     worshipMotionEnabled = Boolean(enabled);
     renderWorshipMotionPanel();
     saveWorshipMotionSettings();
 }
 
 function changeWorshipMotionDuration(value) {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        wppQueueRemoteSetting('SET_MOTION_SETTING', { key: 'duration', value: Number(value) });
+        return;
+    }
     const parsed = Number(value);
     worshipMotionDuration = Number.isFinite(parsed)
         ? Math.max(200, Math.min(1500, Math.round(parsed / 50) * 50))
@@ -316,6 +335,10 @@ function changeWorshipMotionDuration(value) {
 }
 
 function changeWorshipMotionTrigger(trigger) {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        sendWppRemoteCommand('SET_MOTION_SETTING', { key: 'trigger', value: trigger });
+        return;
+    }
     worshipMotionTrigger = trigger === 'song-start' ? 'song-start' : 'every-slide';
     renderWorshipMotionPanel();
     saveWorshipMotionSettings();
@@ -332,6 +355,13 @@ function previewWorshipMotion() {
 }
 
 function applyWorshipMotionSettings() {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        sendWppRemoteCommand('SET_MOTION_SETTING', { key: 'bundle', value: {
+            enabled: worshipMotionEnabled !== false, preset: worshipMotionPreset,
+            duration: worshipMotionDuration, trigger: worshipMotionTrigger
+        }});
+        return;
+    }
     if (!WORSHIP_MOTION_PRESETS[worshipMotionPreset]) {
         showToast('Pilih efek dahulu', 'Pilih salah satu preset Motion Grafis sebelum mengatur pemakaiannya.', 'info');
         return;
@@ -341,7 +371,10 @@ function applyWorshipMotionSettings() {
 }
 
 function changeFontSize(target, value) {
-
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        wppQueueRemoteSetting('SET_FONT_SIZE', { target, value: String(value) });
+        return;
+    }
     if (target === 'jemaat') {
         fontSizeJemaat = value;
         document.getElementById('lbl-size-jemaat').textContent = value + 'vh';
@@ -355,6 +388,10 @@ function changeFontSize(target, value) {
 }
 
 function updateChurchName(val) {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        wppQueueRemoteSetting('SET_CHURCH_NAME', { value: String(val || '') });
+        return;
+    }
     currentChurchName = val.trim() || 'WEBPRESENTER';
     queueSettingsCloudUpdate({ churchName: currentChurchName });
     broadcastState();
