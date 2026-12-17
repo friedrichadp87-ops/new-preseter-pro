@@ -849,14 +849,18 @@ async function wppPublishMasterCatalog() {
     await wppSessionRef.child('masterCatalog').set(wppCatalogCache).catch(error => console.warn('Katalog Master gagal diperbarui.', error));
 }
 function wppBuildLiveState(payload = {}) {
-    const slide = activeSlides?.[activeSlideIndex] || null;
+    const sermonMode = currentMode === 'sermon';
+    const activeIndex = sermonMode ? currentSermonIndex : activeSlideIndex;
+    const totalSlides = sermonMode ? (Array.isArray(sermonSlidesArray) ? sermonSlidesArray.length : 0) : (Array.isArray(activeSlides) ? activeSlides.length : 0);
+    const slide = !sermonMode ? (activeSlides?.[activeSlideIndex] || null) : null;
     const verse = currentMode === 'bible' ? String(slide?.displayReference || slide?.reference || slide?.header || '') : '';
     const background = (mediaGalleryArray || []).find(item => item.type === configBg?.type && item.data === configBg?.value);
     const currentBackgroundId = background ? 'library:' + background.id : (['image', 'video'].includes(configBg?.type) ? 'current' : (configBg?.type || 'color'));
     return {
-        mode: currentMode || payload.currentMode || '', songId: activeSongTitle || '',
-        slideIndex: Number.isInteger(activeSlideIndex) ? activeSlideIndex : -1,
-        totalSlides: Array.isArray(activeSlides) ? activeSlides.length : 0,
+        mode: currentMode || payload.currentMode || '',
+        songId: currentMode === 'song' ? (activeSongTitle || '') : '',
+        slideIndex: Number.isInteger(activeIndex) ? activeIndex : -1,
+        totalSlides,
         cameraOn: Boolean(isCameraLive), backgroundId: currentBackgroundId,
         bibleRef: verse, pdfName: '', pdfPage: 1, audioPlaying: false, updatedAt: firebase.database.ServerValue.TIMESTAMP
     };
@@ -882,11 +886,14 @@ function startWppMultiDeviceEngine(role = '') {
     if (isWppRemoteDevice()) { wppRemoteStatus = 'offline'; wppUpdateUi(); }
 }
 function stopWppMultiDeviceEngine() {
+    if (wppRemoteSettingTimer) clearTimeout(wppRemoteSettingTimer);
+    wppRemoteSettingTimer = null;
     if (wppSessionRef && wppSessionCallback) wppSessionRef.off('value', wppSessionCallback);
     wppDetachMasterCommandListener();
     wppStopMasterHeartbeat(); wppStopRemoteHeartbeat();
     wppSessionRef = null; wppSessionCallback = null; wppSessionData = null; wppCommandRef = null; wppCommandCallback = null;
     wppIsMaster = false; wppMultiDeviceStarted = false; wppMultiDeviceRole = ''; wppRemoteStatus = 'offline'; wppRemotePermissions = {};
+    wppDeviceKeyPair = null; wppDevicePublicKeyCache = '';
     wppUpdateUi();
 }
 function wppStartSessionListener() {
