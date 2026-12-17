@@ -115,7 +115,9 @@ function enterAppMode(mode) {
             if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
             if (typeof startWppMultiDeviceEngine === 'function') startWppMultiDeviceEngine('remote_operator');
         } else {
-            if (typeof startRemoteCloudControl === 'function') startRemoteCloudControl();
+            // Multi-Device adalah satu-satunya sistem Remote aktif. Matikan listener
+            // legacy rooms/{uid}/remote agar tidak menimbulkan permission_denied.
+            if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
             if (typeof startWppMultiDeviceEngine === 'function') startWppMultiDeviceEngine('operator');
         }
         showToast('Mode Operator', 'Dashboard utama WebPresenter Pro siap digunakan.', 'success');
@@ -452,8 +454,13 @@ window.addEventListener('load', () => {
     if (viewMode) {
         renderPresentationView(viewMode);
     } else if (remoteMode) {
-        // Remote adalah halaman khusus; tidak melewati pemilihan role Operator/WL.
-        activateDedicatedRemoteLayout();
+        // URL Remote lama diarahkan ke engine Multi-Device yang baru.
+        // Pengguna tetap login dengan akun gereja, tanpa membuka listener rooms/{uid}/remote.
+        const nextParams = new URLSearchParams(window.location.search);
+        nextParams.delete('remote');
+        nextParams.set('multiRemote', '1');
+        window.location.replace(window.location.pathname + '?' + nextParams.toString());
+        return;
     } else {
         // Halaman utama menunggu login dan pemilihan role sebelum membuka workspace.
         // initPeer() dipanggil oleh enterAppMode('operator'), bukan saat startup.
