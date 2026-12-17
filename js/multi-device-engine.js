@@ -402,28 +402,38 @@ function wppHandleRemoteSessionUpdate() {
     const master = wppSessionData?.master;
     wppRemoteMasterName = master?.deviceName || '';
     if (!wppSessionData || wppSessionData.ownerUid !== currentUser?.uid || !wppIsMasterOnline()) {
-        if (master?.status === 'online' && wppSessionData?.presence?.master?.[master.sessionId || master.deviceId]?.online === false) {
-            const expectedDeviceId = master.deviceId;
-            const expectedSessionId = master.sessionId || master.deviceId;
-            wppSessionRef.child('master').transaction(existing => {
-                if (!existing || existing.deviceId !== expectedDeviceId || (existing.sessionId || existing.deviceId) !== expectedSessionId || existing.status !== 'online') return;
-                return Object.assign({}, existing, { status: 'offline', lastSeen: wppNow() });
-            }, undefined, false).catch(() => {});
-        }
-        wppRemoteStatus = 'offline'; wppRemoteDeviceRecord = null; wppRemotePermissions = {}; return;
-    }
-    if (master.deviceId === remoteDeviceId) { wppRemoteStatus = 'offline'; return; }
-    const existing = wppSessionData.devices?.[remoteDeviceId] || null;
-    if (existing?.status === 'revoked') { wppRemoteStatus = 'revoked'; wppRemoteDeviceRecord = existing; wppRemotePermissions = {}; return; }
-    if (!existing || !existing.publicKey || !wppDevicePublicKeyCache || existing.publicKey !== wppDevicePublicKeyCache) {
-        wppRemoteStatus = 'pending';
-        wppRegisterRemoteDevice().catch(error => console.warn('Pairing Remote gagal.', error));
+        // Remote hanya membaca presence. Status/lease Master tidak pernah diubah dari perangkat Remote.
+        wppRemoteStatus = 'offline';
+        wppRemoteDeviceRecord = null;
+        wppRemotePermissions = {};
+        wppStopRemoteHeartbeat();
         return;
     }
-    wppRemoteDeviceRecord = existing; wppRemoteStatus = existing.status || 'pending';
+    if (master.deviceId === remoteDeviceId) {
+        wppRemoteStatus = 'offline';
+        wppRemotePermissions = {};
+        return;
+    }
+    const existing = wppSessionData.devices?.[remoteDeviceId] || null;
+    if (existing?.status === 'revoked') {
+        wppRemoteStatus = 'revoked';
+        wppRemoteDeviceRecord = existing;
+        wppRemotePermissions = {};
+        wppStopRemoteHeartbeat();
+        return;
+    }
+    if (!existing || !existing.publicKey || !wppDevicePublicKeyCache || existing.publicKey !== wppDevicePublicKeyCache) {
+        wppRemoteStatus = 'pending';
+        wppRegisterRemoteDevice().catch(error => console.warn('Permintaan pairing Remote gagal.', error));
+        return;
+    }
+    wppRemoteDeviceRecord = existing;
+    wppRemoteStatus = existing.status || 'pending';
     wppRemotePermissions = existing.status === 'approved' ? (existing.permissions || {}) : {};
-    wppLiveStateCache = wppSessionData.liveState || null; wppCatalogCache = wppSessionData.masterCatalog || { backgrounds: [], pdfs: [], cameras: [], videos: [], sermonSlides: [] };
-    if (existing.status === 'approved') wppStartRemoteHeartbeat(); else wppStopRemoteHeartbeat();
+    wppLiveStateCache = wppSessionData.liveState || null;
+    wppCatalogCache = wppSessionData.masterCatalog || { backgrounds: [], pdfs: [], cameras: [], videos: [], sermonSlides: [] };
+    if (existing.status === 'approved') wppStartRemoteHeartbeat();
+    else wppStopRemoteHeartbeat();
 }
 async function wppRegisterRemoteDevice() {
     if (!isWppRemoteDevice() || !wppSessionRef || !wppIsMasterOnline()) return;
