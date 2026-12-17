@@ -1248,6 +1248,10 @@ async function ensureBuiltinBibleTranslationsLoaded() {
     }
 
     function loadVerseToQueue(selectedItem) {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            sendWppRemoteCommand('SHOW_BIBLE_VERSE', selectedItem || {});
+            return;
+        }
         actionStates.clear=false; updateActionButtonsUI(); currentMode='bible';
         const label=getActiveBibleLabel();
         const translationDisplay=getActiveBibleDisplayName() || label;
