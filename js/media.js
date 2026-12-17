@@ -381,6 +381,10 @@ function initMediaDB() {
     }
 
     async function clearMediaGallery() {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            showToast('Galeri PC Master', 'Katalog background hanya dapat diubah dari komputer Master.', 'warning');
+            return;
+        }
         if (await customConfirm("Hapus Galeri", "Apakah Anda yakin ingin menghapus semua latar belakang dari memori galeri?")) {
             let transaction = mediaDb.transaction("media_gallery", "readwrite");
             let store = transaction.objectStore("media_gallery");
@@ -455,6 +459,11 @@ function initMediaDB() {
     }
 
 function handleBgUpload(event) {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            showToast('Background PC Master', 'Unggah background dari komputer Master, lalu pilih dari katalog bersama.', 'warning');
+            if (event?.target) event.target.value = '';
+            return;
+        }
         const file = event.target.files[0];
         if (!file) return;
         const statusEl = document.getElementById('bg-upload-status');
