@@ -531,8 +531,11 @@ function getFriendlyAuthError(error) {
                     if (query.get('multiRemote') === '1') {
                         if (typeof enterAppMode === 'function') enterAppMode('operator');
                     } else if (query.get('remote') === '1') {
-                        // Pertahankan jalur Remote Firebase lama untuk kompatibilitas.
-                        if (typeof startRemoteCloudControl === 'function') startRemoteCloudControl();
+                        // Tautan Remote lama diarahkan ke Multi-Device; jangan aktifkan rooms/{uid}/remote.
+                        query.delete('remote');
+                        query.set('multiRemote', '1');
+                        window.location.replace(window.location.pathname + '?' + query.toString());
+                        return;
                     } else if (!isOutputView() && !currentAppAccessMode) {
                         showAppModeSelection();
                     }
