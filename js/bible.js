@@ -989,6 +989,10 @@ async function ensureBuiltinBibleTranslationsLoaded() {
     }
 
     async function changeBibleTranslation(id, options = {}) {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            sendWppRemoteCommand('SELECT_BIBLE_TRANSLATION', { translationId: String(id || '') });
+            return;
+        }
         const translation = bibleTranslations.find(item => item.id === id);
         if (!translation) { clearActiveBibleTranslation(); return; }
 
