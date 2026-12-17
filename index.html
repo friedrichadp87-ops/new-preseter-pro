@@ -18,7 +18,7 @@
 
   <!-- Tailwind CSS v3.4.17 untuk kerangka desain modern -->
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <!-- Lucide Icons untuk tombol & indikator visual yang premium -->
+  <!-- Lucide 0.263: gunakan nama ikon yang tersedia pada versi UMD yang dipatok -->
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
   <!-- SDK PeerJS & Google Firebase Legacy/Compat Libraries agar kompatibel di satu file HTML -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -138,7 +138,7 @@
                 <span class="auth-system-arrow">05</span>
               </div>
               <div class="auth-system-card">
-                <span class="auth-system-icon icon-media"><i data-lucide="images"></i></span>
+                <span class="auth-system-icon icon-media"><i data-lucide="image"></i></span>
                 <span class="auth-system-copy"><b>Media & Background</b><small>Galeri gambar/video · latar kustom</small></span>
                 <span class="auth-system-arrow">06</span>
               </div>
@@ -165,7 +165,7 @@
             </div>
 
             <div class="auth-system-map-footer">
-              <span class="auth-system-cloud"><i data-lucide="cloud-check"></i> FIREBASE CLOUD CONNECTED</span>
+              <span class="auth-system-cloud"><i data-lucide="cloud"></i> FIREBASE CLOUD CONNECTED</span>
               <div class="auth-role-chips"><span>OPERATOR</span><span>WL</span><span>PENGKHOTBAH</span></div>
             </div>
           </div>
@@ -275,7 +275,7 @@
             <span class="text-emerald-400 font-bold">AKUN GKIN HUB TERHUBUNG:</span> Gunakan email/password, Google, atau ID staf + PIN yang sama seperti GKIN HUB. Warta dibaca sesuai gereja dan hak akses akun.
           </div>
 
-          <div class="auth-card-foot"><i data-lucide="lock-keyhole"></i><span>Koneksi akun dilindungi oleh autentikasi Firebase.</span></div>
+          <div class="auth-card-foot"><i data-lucide="lock"></i><span>Koneksi akun dilindungi oleh autentikasi Firebase.</span></div>
         </div>
       </main>
     </div>
@@ -461,7 +461,7 @@
               </div>
               <div id="assistant-pdf-canvas-wrap" class="flex-1 min-h-0 overflow-auto bg-gray-950 p-3">
                 <div id="assistant-pdf-placeholder" class="h-full min-h-40 flex flex-col items-center justify-center gap-2 text-center text-gray-500 px-5">
-                  <i data-lucide="file-pdf" class="w-10 h-10 text-rose-400/70"></i>
+                  <i data-lucide="file-text" class="w-10 h-10 text-rose-400/70"></i>
                   <div class="text-sm font-semibold text-gray-300">Belum ada PDF dibuka</div>
                   <div class="text-[11px] leading-relaxed">Pilih dokumen dari perpustakaan atau unggah PDF baru.</div>
                 </div>
@@ -502,7 +502,7 @@
    <div class="flex items-center gap-3">
     <div class="relative inline-block text-left">
      <button id="dropdown-btn" onclick="toggleDropdown()" class="flex items-center gap-2 text-xs bg-gray-800 hover:bg-gray-700 px-3 py-1.5 rounded-md border border-gray-700 transition font-medium text-gray-300">
-      <i data-lucide="panels-top-left" class="w-4 h-4 text-sky-400"></i>
+      <i data-lucide="layout" class="w-4 h-4 text-sky-400"></i>
       <span>Displays / Outputs</span>
       <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-gray-500"></i>
      </button>
@@ -1082,7 +1082,7 @@
       <!-- STATUS FIREBASE CLOUD -->
       <div class="pt-3 border-t border-gray-800 bg-emerald-950/20 p-2.5 rounded-lg border border-emerald-900/40">
         <label class="block text-emerald-400 mb-1 font-semibold flex items-center gap-1">
-          <i data-lucide="cloud-check" class="w-3.5 h-3.5"></i> Firebase Cloud Terpasang
+          <i data-lucide="cloud" class="w-3.5 h-3.5"></i> Firebase Cloud Terpasang
         </label>
         <p class="text-[10px] text-gray-400 leading-relaxed">Project <span class="font-mono text-emerald-300">webpresenter-pro</span> terhubung otomatis. Bank Lagu dan Alkitab bersama disimpan di Firestore untuk semua gereja/organisasi yang diberi akses WebPresenter; playlist dan pengaturan tetap pribadi per UID. Realtime Database hanya menangani Live State, Remote, dan OBS.</p>
         <div id="firebase-account-status" class="mt-2 text-[10px] text-amber-400">Menunggu autentikasi pengguna...</div>
@@ -1251,7 +1251,7 @@
 
     <div id="screen-picker-options" class="p-4 max-h-[56vh] overflow-y-auto scrollbar-thin space-y-2">
      <div class="py-10 flex flex-col items-center justify-center text-gray-500 text-xs">
-      <i data-lucide="loader-circle" class="w-6 h-6 mb-2 animate-spin text-sky-400"></i>
+      <i data-lucide="loader" class="w-6 h-6 mb-2 animate-spin text-sky-400"></i>
       Mendeteksi layar yang tersedia...
      </div>
     </div>
@@ -1328,7 +1328,7 @@
         <h2 id="wp-tutorial-title">Selamat datang di WebPresenter Pro</h2>
         <p id="wp-tutorial-description">Mari mengenal ruang kerja Anda.</p>
         <div id="wp-tutorial-focus-hint" class="hidden">
-          <i data-lucide="scan-eye" class="w-4 h-4"></i>
+          <i data-lucide="eye" class="w-4 h-4"></i>
           <span>Perhatikan bagian layar yang disorot. Panah menunjukkan menu yang sedang dijelaskan.</span>
         </div>
 
@@ -1371,7 +1371,7 @@
   <script src="./js/outputs.js"></script>
   <script src="./js/main.js"></script>
   <script src="./js/assistant-pdf.js"></script>
-  <script src="./js/multi-device-engine.js?v=20261217-master-button-responsive-v1"></script>
+  <script src="./js/multi-device-engine.js?v=20261217-heartbeat-icons-fix-v1"></script>
   <script src="./js/tutorial.js?v=20261215-wlspotlight-v5"></script>
 
   <!-- Helper OBS asli dipertahankan; akan dipindahkan ke modul outputs.js pada tahap pemecahan JS. -->
