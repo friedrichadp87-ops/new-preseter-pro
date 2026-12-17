@@ -25,6 +25,8 @@ let wppCatalogCache = { backgrounds: [], pdfs: [], cameras: [], videos: [], serm
 let wppDeviceKeyPair = null;
 let wppDevicePublicKeyCache = '';
 let wppAudioUnlockContext = null;
+let wppPairingRequestInFlight = false;
+let wppPairingErrorMessage = '';
 function wppDeviceKeyStorageKey() {
     return 'wppDeviceSigningKeyV1:' + activeGerejaId + ':' + currentUser.uid + ':' + remoteDeviceId;
 }
@@ -193,6 +195,10 @@ function wppUpdateUi() {
         } else if (wppRemoteStatus === 'pending') {
             title.textContent = 'Remote Operator · Menunggu persetujuan'; detail.textContent = (wppRemoteMasterName || 'PC Master') + ' perlu menyetujui perangkat ini.';
             banner.className = 'fixed z-[130] top-2 left-1/2 -translate-x-1/2 max-w-[min(94vw,620px)] w-max rounded-xl border border-amber-800 bg-amber-950/95 px-3 py-2 shadow-xl text-amber-100';
+        } else if (wppRemoteStatus === 'pairing_error') {
+            title.textContent = 'Remote Operator · Gagal mendaftar';
+            detail.textContent = wppPairingErrorMessage || 'Firebase menolak permintaan perangkat. Periksa aturan Realtime Database.';
+            banner.className = 'fixed z-[130] top-2 left-1/2 -translate-x-1/2 max-w-[min(94vw,620px)] w-max rounded-xl border border-rose-800 bg-rose-950/95 px-3 py-2 shadow-xl text-rose-100';
         } else if (wppRemoteStatus === 'revoked') {
             title.textContent = 'Remote Operator · Akses dicabut'; detail.textContent = 'Minta operator Master mengizinkan kembali perangkat ini.';
             banner.className = 'fixed z-[130] top-2 left-1/2 -translate-x-1/2 max-w-[min(94vw,620px)] w-max rounded-xl border border-rose-800 bg-rose-950/95 px-3 py-2 shadow-xl text-rose-100';
@@ -411,6 +417,7 @@ function wppHandleRemoteSessionUpdate() {
         wppRemoteStatus = 'offline';
         wppRemoteDeviceRecord = null;
         wppRemotePermissions = {};
+        wppPairingErrorMessage = '';
         wppStopRemoteHeartbeat();
         return;
     }
@@ -428,10 +435,20 @@ function wppHandleRemoteSessionUpdate() {
         return;
     }
     if (!existing || !existing.publicKey || !wppDevicePublicKeyCache || existing.publicKey !== wppDevicePublicKeyCache) {
-        wppRemoteStatus = 'pending';
-        wppRegisterRemoteDevice().catch(error => console.warn('Permintaan pairing Remote gagal.', error));
+        if (wppRemoteStatus !== 'pairing_error') wppRemoteStatus = 'pending';
+        if (!wppPairingRequestInFlight) {
+            wppRegisterRemoteDevice().catch(error => {
+                const code = error?.code ? String(error.code) + ': ' : '';
+                wppPairingErrorMessage = (code + (error?.message || 'Permintaan perangkat ditolak Firebase.')).slice(0, 240);
+                wppRemoteStatus = 'pairing_error';
+                console.error('Permintaan pairing Remote gagal disimpan di Realtime Database.', error);
+                wppUpdateUi();
+                showToast('Permintaan Remote Gagal', wppPairingErrorMessage, 'error');
+            });
+        }
         return;
     }
+    wppPairingErrorMessage = '';
     wppRemoteDeviceRecord = existing;
     wppRemoteStatus = existing.status || 'pending';
     wppRemotePermissions = existing.status === 'approved' ? (existing.permissions || {}) : {};
@@ -441,21 +458,27 @@ function wppHandleRemoteSessionUpdate() {
     else wppStopRemoteHeartbeat();
 }
 async function wppRegisterRemoteDevice() {
-    if (!isWppRemoteDevice() || !wppSessionRef || !wppIsMasterOnline()) return;
+    if (!isWppRemoteDevice() || !wppSessionRef || !wppIsMasterOnline() || wppPairingRequestInFlight) return;
     const existing = wppSessionData?.devices?.[remoteDeviceId]; if (existing?.status === 'revoked') return;
-    const keyPair = await wppGetDeviceKeyPair();
-    const sameDeviceKey = existing?.publicKey === keyPair.publicKey;
-    const nextStatus = existing?.status === 'approved' && sameDeviceKey ? 'approved' : 'pending';
-    await wppSessionRef.child('devices/' + remoteDeviceId).set({
-        uid: currentUser.uid, name: wppDeviceName(), role: 'remote_operator',
-        status: nextStatus,
-        publicKey: keyPair.publicKey,
-        lastSeen: firebase.database.ServerValue.TIMESTAMP,
-        permissions: existing?.permissions || wppDefaultPermissions()
-    });
-    wppRemoteStatus = nextStatus;
-    wppRemotePermissions = nextStatus === 'approved' ? (existing?.permissions || {}) : {};
-    wppUpdateUi();
+    wppPairingRequestInFlight = true;
+    try {
+        const keyPair = await wppGetDeviceKeyPair();
+        const sameDeviceKey = existing?.publicKey === keyPair.publicKey;
+        const nextStatus = existing?.status === 'approved' && sameDeviceKey ? 'approved' : 'pending';
+        await wppSessionRef.child('devices/' + remoteDeviceId).set({
+            uid: currentUser.uid, name: wppDeviceName(), role: 'remote_operator',
+            status: nextStatus,
+            publicKey: keyPair.publicKey,
+            lastSeen: firebase.database.ServerValue.TIMESTAMP,
+            permissions: existing?.permissions || wppDefaultPermissions()
+        });
+        wppPairingErrorMessage = '';
+        wppRemoteStatus = nextStatus;
+        wppRemotePermissions = nextStatus === 'approved' ? (existing?.permissions || {}) : {};
+        wppUpdateUi();
+    } finally {
+        wppPairingRequestInFlight = false;
+    }
 }
 function wppStartRemoteHeartbeat() {
     if (wppRemoteHeartbeatTimer || !wppSessionRef || !isWppRemoteDevice()) return;
@@ -982,6 +1005,7 @@ function stopWppMultiDeviceEngine() {
     wppSessionRef = null; wppSessionCallback = null; wppSessionData = null; wppCommandRef = null; wppCommandCallback = null;
     wppIsMaster = false; wppMultiDeviceStarted = false; wppMultiDeviceRole = ''; wppRemoteStatus = 'offline'; wppRemotePermissions = {};
     wppDeviceKeyPair = null; wppDevicePublicKeyCache = '';
+    wppPairingRequestInFlight = false; wppPairingErrorMessage = '';
     wppUpdateUi();
 }
 function wppStartSessionListener() {
