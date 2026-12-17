@@ -10,7 +10,7 @@ const WPP_PERMISSION_LABELS = {
     mediaAudio: 'Mengendalikan audio dan video', systemSettings: 'Mengubah pengaturan sistem'
 };
 const WPP_ACTION_PERMISSION = {
-    NEXT_SLIDE: 'slides', PREV_SLIDE: 'slides', SELECT_SLIDE: 'slides', SELECT_SERMON_SLIDE: 'slides', TOGGLE_ACTION: 'slides',
+    NEXT_SLIDE: 'slides', PREV_SLIDE: 'slides', SELECT_SLIDE: 'slides', SELECT_SERMON_SLIDE: 'slides', SELECT_SONG: 'slides', OPEN_SONGS: 'slides', TOGGLE_ACTION: 'slides',
     OPEN_BIBLE: 'bible', SHOW_BIBLE_VERSE: 'bible', OPEN_BACKGROUND: 'background', SELECT_BACKGROUND: 'background',
     CAMERA_ON: 'camera', CAMERA_OFF: 'camera', OPEN_PDF: 'pdf', PDF_NEXT_PAGE: 'pdf', PDF_PREV_PAGE: 'pdf',
     SWITCH_VIDEO_SOURCE: 'mediaAudio', AUDIO_TOGGLE: 'mediaAudio', OPEN_SYSTEM_SETTINGS: 'systemSettings',
@@ -320,6 +320,10 @@ async function wppExecuteMasterAction(action, payload) {
         case 'PREV_SLIDE': return navigateSlide('up');
         case 'SELECT_SLIDE': return selectSlide(Number(payload.index));
         case 'SELECT_SERMON_SLIDE': return selectSermonSlide(Number(payload.index));
+        case 'SELECT_SONG':
+            if (typeof payload.title !== 'string' || !Object.prototype.hasOwnProperty.call(songBank, payload.title)) throw new Error('Lagu tidak tersedia pada Bank Lagu PC Master.');
+            return loadSongToQueue(payload.title);
+        case 'OPEN_SONGS': return switchTab('lagu');
         case 'TOGGLE_ACTION':
             if (!['clear', 'black', 'logo'].includes(payload.target)) throw new Error('Aksi tampilan tidak valid.');
             return toggleAction(payload.target);
