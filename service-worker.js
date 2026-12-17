@@ -4,7 +4,7 @@
  * Firebase/authentication, remote media, and large Bible datasets are not cached here.
  */
 const WP_CACHE_PREFIX = "webpresenter-pro-shell-";
-const WP_CACHE_VERSION = "20261217-connection-fast-v1";
+const WP_CACHE_VERSION = "20261217-access-recovery-v1";
 const WP_CACHE_NAME = WP_CACHE_PREFIX + WP_CACHE_VERSION;
 
 const WP_APP_SHELL = [
