@@ -876,7 +876,8 @@ function publishWppMasterCatalog() { if (wppIsMaster) wppPublishMasterCatalog();
 function startWppMultiDeviceEngine(role = '') {
     if (wppMultiDeviceStarted && wppSessionRef) return;
     if (!firebaseActive || !currentUser || !activeGerejaId) {
-        console.warn('Multi-Device memerlukan profil dengan gerejaId aktif.'); return;
+        showToast('Multi-Device Belum Siap', 'Akun ini belum memiliki gerejaId aktif pada profil GKIN HUB. Hubungi Administrator gereja.', 'warning');
+        return;
     }
     wppMultiDeviceStarted = true;
     wppMultiDeviceRole = role || (wppIsMultiRemoteMode() ? 'remote_operator' : 'operator');
