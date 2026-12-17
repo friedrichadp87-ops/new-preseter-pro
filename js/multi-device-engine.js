@@ -27,6 +27,7 @@ let wppDeviceKeyPairPromise = null;
 let wppDevicePublicKeyCache = '';
 let wppAudioUnlockContext = null;
 let wppMasterStartInFlight = false;
+let wppMasterStopInFlight = false;
 let wppPairingRequestInFlight = false;
 let wppPairingErrorMessage = '';
 function wppDeviceKeyStorageKey() {
@@ -288,10 +289,22 @@ function wppUpdateUi() {
         });
     }
     if (button) {
-        button.disabled = wppMasterStartInFlight;
-        if (wppMasterStartInFlight) {
-            button.textContent = 'Menyiapkan Sesi Master...';
-            button.className = 'w-full rounded-lg bg-gray-700 text-gray-300 font-semibold py-2.5 cursor-wait';
+        const busyState = wppMasterStartInFlight ? 'starting' : (wppMasterStopInFlight ? 'stopping' : '');
+        button.disabled = Boolean(busyState);
+        button.setAttribute('aria-busy', busyState ? 'true' : 'false');
+        button.className = 'w-full min-h-[44px] mt-3 rounded-lg font-semibold py-2.5 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 disabled:opacity-80 disabled:cursor-wait active:scale-[0.99] ' +
+            (busyState ? 'bg-gray-700 text-gray-200 focus-visible:ring-gray-500' :
+                (wppIsMaster && wppIsMasterOnline()
+                    ? 'bg-rose-700 hover:bg-rose-600 text-white focus-visible:ring-rose-400'
+                    : 'bg-emerald-600 hover:bg-emerald-500 text-white focus-visible:ring-emerald-400'));
+        if (busyState === 'starting') {
+            button.innerHTML = '<span class="inline-block h-4 w-4 rounded-full border-2 border-current border-r-transparent animate-spin" aria-hidden="true"></span><span>Menyiapkan Sesi Master...</span>';
+            if (status) status.textContent = 'Menghubungkan PC ini ke Firebase dan mengaktifkan Master.';
+        } else if (busyState === 'stopping') {
+            button.innerHTML = '<span class="inline-block h-4 w-4 rounded-full border-2 border-current border-r-transparent animate-spin" aria-hidden="true"></span><span>Mengakhiri Sesi Master...</span>';
+            if (status) status.textContent = 'Master sedang dihentikan. Perintah baru tidak lagi diterima dari PC ini.';
+        } else {
+            button.textContent = wppIsMaster && wppIsMasterOnline() ? 'Akhiri Sesi Master' : 'Mulai Sesi Master';
         }
     }
     if (isWppRemoteDevice() && typeof updateCameraButtonUI === 'function') updateCameraButtonUI();
@@ -937,22 +950,47 @@ async function wppStartMasterSession() {
     }
 }
 async function wppStopMasterSession() {
-    if (!wppIsMaster || !wppSessionRef) return;
-    const masterRef = wppSessionRef.child('master'), presence = wppSessionRef.child('presence/master/' + WPP_MASTER_TAB_ID);
-    try {
-        await masterRef.transaction(existing => {
-            if (!existing || existing.deviceId !== remoteDeviceId || existing.sessionId !== WPP_MASTER_TAB_ID) return;
-            return Object.assign({}, existing, { status: 'offline', lastSeen: wppNow() });
-        }, undefined, false);
-        await presence.set({ online: false, lastSeen: firebase.database.ServerValue.TIMESTAMP });
-        await presence.onDisconnect().cancel();
-    } catch (error) { console.warn('Sesi Master tidak dapat dihentikan dengan bersih.', error); }
+    if (!wppIsMaster || !wppSessionRef || wppMasterStopInFlight) return;
+
+    // Stop local command execution immediately; the UI must not wait for the
+    // Firebase round-trip before showing that the operator is ending the session.
+    wppMasterStopInFlight = true;
     wppIsMaster = false;
+    wppStopMasterHeartbeat();
+    wppDetachMasterCommandListener();
     if (localStorage.getItem(WPP_MASTER_TAB_LOCK_KEY) === WPP_MASTER_TAB_ID) localStorage.removeItem(WPP_MASTER_TAB_LOCK_KEY);
-    wppStopMasterHeartbeat(); wppDetachMasterCommandListener(); wppUpdateUi();
-    showToast('Sesi Master Berakhir', 'PC ini tidak lagi menerima perintah Remote.', 'success');
+    wppUpdateUi();
+
+    const masterRef = wppSessionRef.child('master');
+    const presence = wppSessionRef.child('presence/master/' + WPP_MASTER_TAB_ID);
+    let leaseClosed = false;
+    try {
+        const results = await Promise.all([
+            masterRef.transaction(existing => {
+                if (!existing || existing.deviceId !== remoteDeviceId || existing.sessionId !== WPP_MASTER_TAB_ID) return;
+                return Object.assign({}, existing, { status: 'offline', lastSeen: wppNow() });
+            }, undefined, false),
+            presence.set({ online: false, lastSeen: firebase.database.ServerValue.TIMESTAMP }),
+            presence.onDisconnect().cancel()
+        ]);
+        leaseClosed = Boolean(results[0]?.committed);
+        if (leaseClosed) {
+            showToast('Sesi Master Berakhir', 'PC ini sudah berhenti menerima perintah Remote.', 'success');
+        } else {
+            showToast('Sesi Master Lokal Berakhir', 'PC ini berhenti menerima perintah. Status sesi cloud sudah berubah atau tidak lagi dimiliki perangkat ini.', 'warning');
+        }
+    } catch (error) {
+        console.warn('Status sesi Master belum berhasil diperbarui ke Firebase.', error);
+        showToast('Master Dihentikan di PC', 'PC ini berhenti menerima perintah, tetapi Firebase belum mengonfirmasi status offline. Periksa koneksi internet.', 'warning');
+    } finally {
+        wppMasterStopInFlight = false;
+        wppUpdateUi();
+    }
 }
-async function wppToggleMasterSession() { return wppIsMaster ? wppStopMasterSession() : wppStartMasterSession(); }
+async function wppToggleMasterSession() {
+    if (wppMasterStartInFlight || wppMasterStopInFlight) return;
+    return wppIsMaster ? wppStopMasterSession() : wppStartMasterSession();
+}
 
 async function approveWppRemoteDevice(id) {
     if (!wppIsMaster || !wppSessionRef) return;
@@ -1133,6 +1171,7 @@ function stopWppMultiDeviceEngine() {
     wppDeviceKeyPair = null; wppDeviceKeyPairPromise = null; wppDevicePublicKeyCache = '';
     wppPairingRequestInFlight = false; wppPairingErrorMessage = '';
     wppMasterStartInFlight = false;
+    wppMasterStopInFlight = false;
     wppUpdateUi();
 }
 function wppStartSessionListener() {
