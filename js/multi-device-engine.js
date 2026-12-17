@@ -139,8 +139,10 @@ function wppRenderDeviceList() {
             const wrap = document.createElement('div'); wrap.className = 'grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2 border-t border-gray-800 pt-2';
             WPP_PERMISSION_KEYS.forEach(key => {
                 const label = document.createElement('label'); label.className = 'flex items-center justify-between gap-2 text-[10px] text-gray-400';
-                const text = document.createElement('span'); text.textContent = WPP_PERMISSION_LABELS[key];
+                const text = document.createElement('span');
+                text.textContent = key === 'pdf' ? 'Materi PDF (belum tersedia di Operator)' : WPP_PERMISSION_LABELS[key];
                 const input = document.createElement('input'); input.type = 'checkbox'; input.checked = permissions[key] === true; input.className = 'accent-emerald-500';
+                if (key === 'pdf') input.disabled = true;
                 input.addEventListener('change', () => updateWppRemotePermissions(deviceId, Object.assign({}, permissions, { [key]: input.checked })));
                 label.append(text, input); wrap.appendChild(label);
             });
