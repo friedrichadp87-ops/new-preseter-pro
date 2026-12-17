@@ -28,6 +28,8 @@ let wppDevicePublicKeyCache = '';
 let wppAudioUnlockContext = null;
 let wppMasterStartInFlight = false;
 let wppMasterStopInFlight = false;
+// Explicit lock: protects against synchronous RTDB value callbacks during heartbeat writes.
+let wppMasterHeartbeatStarted = false;
 let wppPairingRequestInFlight = false;
 let wppPairingErrorMessage = '';
 function wppDeviceKeyStorageKey() {
@@ -803,25 +805,27 @@ function wppDetachMasterCommandListener() {
     wppCommandRef = null; wppCommandCallback = null;
 }
 function wppStartMasterHeartbeat() {
-    if (wppMasterHeartbeatTimer || !wppSessionRef || !wppIsMaster) return;
-    const presence = wppSessionRef.child('presence/master/' + WPP_MASTER_TAB_ID);
+    if (wppMasterHeartbeatStarted || wppMasterHeartbeatTimer || !wppSessionRef || !wppIsMaster) return;
+    // Set the lock before any RTDB write: local snapshots can fire synchronously.
+    wppMasterHeartbeatStarted = true;
+    const sessionRef = wppSessionRef;
+    const presence = sessionRef.child('presence/master/' + WPP_MASTER_TAB_ID);
     presence.onDisconnect()
         .set({ online: false, lastSeen: firebase.database.ServerValue.TIMESTAMP })
         .catch(error => console.warn('onDisconnect Master gagal didaftarkan.', error));
     const heartbeat = () => {
-        if (!wppIsMaster || !wppSessionRef) return;
-        Promise.all([
-            presence.set({ online: true, lastSeen: firebase.database.ServerValue.TIMESTAMP }),
-            wppSessionRef.child('master/lastSeen').set(firebase.database.ServerValue.TIMESTAMP)
-        ]).catch(error => console.warn('Heartbeat Master gagal.', error));
+        if (!wppMasterHeartbeatStarted || !wppIsMaster || wppSessionRef !== sessionRef) return;
+        // One atomic write reduces duplicate value events and avoids recursive start attempts.
+        sessionRef.child('presence/master/' + WPP_MASTER_TAB_ID).set({
+            online: true,
+            lastSeen: firebase.database.ServerValue.TIMESTAMP
+        }).catch(error => console.warn('Heartbeat Master gagal.', error));
     };
-    // Pasang guard/timer SEBELUM write pertama. RTDB memancarkan snapshot lokal
-    // segera setelah set(), sehingga callback sesi dapat berjalan lagi pada call stack
-    // yang sama. Timer yang sudah terisi mencegah heartbeat memanggil dirinya rekursif.
     wppMasterHeartbeatTimer = setInterval(heartbeat, 20000);
     heartbeat();
 }
 function wppStopMasterHeartbeat() {
+    wppMasterHeartbeatStarted = false;
     if (wppMasterHeartbeatTimer) clearInterval(wppMasterHeartbeatTimer);
     wppMasterHeartbeatTimer = null;
 }
@@ -1174,6 +1178,7 @@ function stopWppMultiDeviceEngine() {
     wppStopMasterHeartbeat(); wppStopRemoteHeartbeat();
     wppSessionRef = null; wppSessionCallback = null; wppSessionData = null; wppCommandRef = null; wppCommandCallback = null;
     wppIsMaster = false; wppMultiDeviceStarted = false; wppMultiDeviceRole = ''; wppRemoteStatus = 'offline'; wppRemotePermissions = {};
+    wppMasterHeartbeatStarted = false;
     wppDeviceKeyPair = null; wppDeviceKeyPairPromise = null; wppDevicePublicKeyCache = '';
     wppPairingRequestInFlight = false; wppPairingErrorMessage = '';
     wppMasterStartInFlight = false;
