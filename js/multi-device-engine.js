@@ -24,6 +24,7 @@ let wppMasterCommandQueue = Promise.resolve(), wppTrustedApprovals = {};
 let wppCatalogCache = { backgrounds: [], pdfs: [], cameras: [], videos: [], sermonSlides: [] }, wppLiveStateCache = null, wppMultiDeviceStarted = false;
 let wppDeviceKeyPair = null;
 let wppDevicePublicKeyCache = '';
+let wppAudioUnlockContext = null;
 function wppDeviceKeyStorageKey() {
     return 'wppDeviceSigningKeyV1:' + activeGerejaId + ':' + currentUser.uid + ':' + remoteDeviceId;
 }
@@ -740,16 +741,19 @@ async function wppReconcileTrustedDevices(sessionData) {
     }
 }
 async function wppStartMasterSession() {
-    // Satu klik dari Operator memberi browser aktivasi interaksi media untuk sesi ini.
+    // Satu klik dari Operator membuka/resume AudioContext dan membiarkannya hidup
+    // agar player media masa depan dapat memakai browser activation PC Master.
     try {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
         if (AudioContextClass) {
-            const audioContext = new AudioContextClass();
-            await audioContext.resume();
-            await audioContext.close();
+            if (!wppAudioUnlockContext || wppAudioUnlockContext.state === 'closed') {
+                wppAudioUnlockContext = new AudioContextClass();
+            }
+            if (wppAudioUnlockContext.state !== 'running') await wppAudioUnlockContext.resume();
         }
     } catch (unlockError) {
         console.info('Audio unlock tidak tersedia atau tidak diperlukan pada browser ini.', unlockError);
+        showToast('Audio Browser', 'Browser belum mengaktifkan audio. Klik kembali tombol Mulai Sesi Master atau periksa izin audio.', 'warning');
     }
     if (currentAppAccessMode !== 'operator' || !firebaseActive || !currentUser || !activeGerejaId) {
         showToast('Master Tidak Dapat Dimulai', 'Pilih Mode Operator dan pastikan profil GKIN HUB memiliki gerejaId aktif.', 'warning'); return;
