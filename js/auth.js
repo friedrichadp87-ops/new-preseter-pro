@@ -526,13 +526,13 @@ function getFriendlyAuthError(error) {
                     }
                     const query = new URLSearchParams(window.location.search);
 
-                    // Halaman Remote khusus tidak melewati pemilihan Mode Operator.
-                    // Aktifkan listener Firebase setelah login/profil tervalidasi agar
-                    // tombol Remote benar-benar mengirim perintah ke komputer Master.
-                    if (query.get('remote') === '1') {
-                        if (typeof startRemoteCloudControl === 'function') {
-                            startRemoteCloudControl();
-                        }
+                    // Multi-Device Remote memakai dashboard Operator yang sama;
+                    // seluruh handler tombol akan meneruskan perintah ke PC Master.
+                    if (query.get('multiRemote') === '1') {
+                        if (typeof enterAppMode === 'function') enterAppMode('operator');
+                    } else if (query.get('remote') === '1') {
+                        // Pertahankan jalur Remote Firebase lama untuk kompatibilitas.
+                        if (typeof startRemoteCloudControl === 'function') startRemoteCloudControl();
                     } else if (!isOutputView() && !currentAppAccessMode) {
                         showAppModeSelection();
                     }
@@ -540,6 +540,7 @@ function getFriendlyAuthError(error) {
                     if (typeof stopRemoteCloudControl === 'function') {
                         stopRemoteCloudControl();
                     }
+                    if (typeof stopWppMultiDeviceEngine === 'function') stopWppMultiDeviceEngine();
                     currentUser = null;
                     userLoggedIn = false;
                     obsOverlayToken = '';
