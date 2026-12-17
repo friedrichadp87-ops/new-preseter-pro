@@ -22,10 +22,36 @@ function queueSettingsCloudUpdate(patch) {
     }, 350);
 }
 
+function getAuthenticatedOutputDatabase(expectedUid = currentUser?.uid) {
+    if (!firebaseActive || !expectedUid || typeof firebase === 'undefined' || typeof firebase.app !== 'function') return null;
+
+    try {
+        // Auth and Realtime Database must come from the same default Compat app.
+        const app = firebase.app();
+        if (app.name !== '[DEFAULT]' || app.options?.projectId !== firebaseConfig.projectId) return null;
+        const auth = app.auth();
+        const database = app.database();
+        const authenticatedUser = auth.currentUser;
+
+        // currentUser is assigned only after onAuthStateChanged/profile validation.
+        // Re-check live Auth after debounce timers to prevent stale-account writes.
+        if (!authenticatedUser || authenticatedUser.uid !== expectedUid || currentUser?.uid !== expectedUid) return null;
+        return { uid: expectedUid, database };
+    } catch (error) {
+        console.warn('Konteks Auth/Realtime Database belum siap untuk output.', error);
+        return null;
+    }
+}
+
 function listenToCloudLiveState() {
-    if (!firebaseActive || !currentUser) return;
+    const context = getAuthenticatedOutputDatabase();
+    if (!context) {
+        console.info('Live state listener dilewati: sesi Firebase Auth belum siap atau UID tidak cocok.');
+        return;
+    }
+
     if (liveStateRef) liveStateRef.off();
-    liveStateRef = firebase.database().ref(`rooms/${currentUser.uid}/live_state`);
+    liveStateRef = context.database.ref(`rooms/${context.uid}/live_state`);
     liveStateRef.on('value', snapshot => {
         const data = snapshot.val();
         if (data && isOutputView()) {
@@ -42,10 +68,14 @@ function isCloudSafeMediaValue(value) {
 }
 
 function queueCloudLiveState(payload) {
-    if (!firebaseActive || !currentUser) return;
+    const initialContext = getAuthenticatedOutputDatabase();
+    if (!initialContext) return;
+
+    const ownerUid = initialContext.uid;
+    const overlayToken = OBS_OVERLAY_TOKEN_REGEX.test(obsOverlayToken) ? obsOverlayToken : '';
     pendingCloudLiveState = {
         ...payload,
-        // Status kamera adalah metadata aman; video-nya dikirim langsung dari master melalui WebRTC.
+        // Camera metadata is safe to sync; the media stream travels over WebRTC.
         bg: payload.bg && (payload.bg.type === 'camera' || isCloudSafeMediaValue(payload.bg.value))
             ? payload.bg
             : { type: 'color', value: '#030712', localOnlyMedia: true },
@@ -60,36 +90,44 @@ function queueCloudLiveState(payload) {
     liveStateWriteTimer = setTimeout(async () => {
         const state = pendingCloudLiveState;
         pendingCloudLiveState = null;
-        if (!state || !currentUser) return;
-        const writes = [];
 
-        // Kanal output terautentikasi dan kanal OBS publik ditulis secara independen.
-        // Kegagalan rooms/live_state tidak lagi menghentikan update OBS.
+        // Re-check the authenticated UID after the debounce timer.
+        const context = getAuthenticatedOutputDatabase(ownerUid);
+        if (!state || !context) return;
+
+        const writes = [];
+        const roomRef = context.database.ref(`rooms/${ownerUid}/live_state`);
         writes.push(
-            firebase.database().ref(`rooms/${currentUser.uid}/live_state`).set(state)
-                .catch(error => {
-                    console.error('Live state room gagal dikirim.', error);
-                    throw error;
-                })
+            roomRef.set(state).catch(error => {
+                console.error('Live state room gagal dikirim.', { uid: ownerUid, path: roomRef.toString(), error });
+                throw error;
+            })
         );
 
-        if (OBS_OVERLAY_TOKEN_REGEX.test(obsOverlayToken)) {
-            const overlayRef = firebase.database().ref(`public_overlays/${obsOverlayToken}`);
+        if (overlayToken && overlayToken === obsOverlayToken) {
+            const overlayRef = context.database.ref(`public_overlays/${overlayToken}`);
             writes.push(
                 overlayRef.transaction(current => {
+                    const storedOwnerUid = current?.ownerUid || '';
+                    if (storedOwnerUid && storedOwnerUid !== ownerUid) return;
+
                     const storedSentAt = Number(current?.state?.sentAt || 0);
                     const nextSentAt = Number(state.sentAt || 0);
+                    if (!Number.isFinite(nextSentAt) || nextSentAt <= 0 || storedSentAt >= nextSentAt) return;
 
-                    // Jangan izinkan request lama yang selesai terlambat menimpa slide terbaru.
-                    if (storedSentAt >= nextSentAt) return;
-
-                    return {
-                        ownerUid: currentUser.uid,
-                        updatedAt: Date.now(),
-                        state
-                    };
-                }, undefined, false).catch(error => {
-                    console.error('Overlay OBS publik gagal dikirim.', error);
+                    // current === null is the first-publish case: claim the token and
+                    // write its initial state atomically in this transaction.
+                    return { ownerUid, updatedAt: Date.now(), state };
+                }, undefined, false).then(result => {
+                    if (!result.committed) {
+                        const existingOwnerUid = result.snapshot?.child('ownerUid').val();
+                        if (existingOwnerUid && existingOwnerUid !== ownerUid) {
+                            throw new Error('Token OBS sudah dimiliki akun Firebase lain.');
+                        }
+                    }
+                    return result;
+                }).catch(error => {
+                    console.error('Overlay OBS publik gagal dikirim.', { uid: ownerUid, path: overlayRef.toString(), error });
                     throw error;
                 })
             );
