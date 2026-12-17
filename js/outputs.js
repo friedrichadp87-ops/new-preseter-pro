@@ -1347,6 +1347,7 @@ function broadcastState() {
     // Jangan kirim state default (misalnya background hitam) sebelum role Operator dipilih.
     if (currentAppAccessMode !== 'operator') return;
     if (new URLSearchParams(window.location.search).get('remote') === '1') return;
+    if (typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode()) return;
     const currentSlide = activeSlides[activeSlideIndex] || null;
     const nextSlide = activeSlides[activeSlideIndex + 1] || null;
     const sentAt = Math.max(Date.now(), lastBroadcastAt + 1);
@@ -1403,8 +1404,8 @@ function broadcastState() {
 }
 
 function initPeer() {
-    // Peer master hanya untuk workspace Operator dan tidak dibuat saat halaman role dipilih.
-    if (currentAppAccessMode !== 'operator' || peer) return;
+    // PeerJS hanya untuk PC Operator Master dan output lama; Remote Multi-Device tidak membuat Peer Master lokal.
+    if (currentAppAccessMode !== 'operator' || peer || (typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode())) return;
     peer = new Peer();
     peer.on('open', (id) => {
         myPeerId = id;
