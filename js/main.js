@@ -77,6 +77,7 @@ function showAppModeSelection() {
     const query = new URLSearchParams(window.location.search);
     if (isOutputView() || query.get('remote') === '1') return;
     currentAppAccessMode = '';
+    document.body.classList.remove('wpp-remote-operator-mode');
     if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
     document.getElementById('operator-app-header')?.classList.add('hidden');
     document.getElementById('operator-app-main')?.classList.add('hidden');
@@ -93,6 +94,8 @@ function showAppModeSelection() {
 function enterAppMode(mode) {
     const selectedMode = mode === 'assistant' ? 'assistant' : 'operator';
     currentAppAccessMode = selectedMode;
+    const multiRemoteMode = typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode();
+    document.body.classList.toggle('wpp-remote-operator-mode', selectedMode === 'operator' && multiRemoteMode);
     document.getElementById('mode-selection-screen')?.classList.add('hidden');
     const operatorSwitch = document.getElementById('operator-mode-switch');
     const assistantWorkspace = document.getElementById('assistant-workspace');
