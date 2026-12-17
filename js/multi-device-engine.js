@@ -501,14 +501,14 @@ function wppAttachMasterCommandListener() {
 async function wppProcessMasterCommand(id, command) {
     if (!id || !command || !wppIsMaster || !wppSessionRef) return;
     const commandRef = wppSessionRef.child('commands/' + id);
-    const startedAt = Number(wppSessionData?.master?.startedAt || 0);
-    const createdAt = Number(command.createdAt || 0);
-    if (!createdAt || createdAt < startedAt) {
+    const initialStartedAt = Number(wppSessionData?.master?.startedAt || 0);
+    const initialCreatedAt = Number(command.createdAt || 0);
+    if (!initialCreatedAt || initialCreatedAt < initialStartedAt) {
         await commandRef.remove();
         return;
     }
 
-    // Claim sebelum menjalankan tindakan agar reconnect/refresh tidak memproses command dua kali.
+    // Claim sebelum membaca data terbaru agar reconnect tidak mengeksekusi command dua kali.
     const claim = await commandRef.transaction(current => {
         if (!current || (current.status && current.status !== 'queued')) return;
         return Object.assign({}, current, {
@@ -524,36 +524,77 @@ async function wppProcessMasterCommand(id, command) {
         return;
     }
 
-    const senderId = String(claimedCommand.senderId || '');
-    const action = String(claimedCommand.action || '').toUpperCase();
-    const permission = wppActionPermission(action);
-    const device = wppSessionData?.devices?.[senderId];
-    const trusted = wppTrustedApprovals[senderId];
-    const approved = Boolean(device && device.status === 'approved' && device.uid === claimedCommand.senderUid && claimedCommand.senderUid === currentUser?.uid && trusted?.status === 'approved' && trusted.uid === claimedCommand.senderUid && trusted.publicKey && device.publicKey === trusted.publicKey);
-    const permitted = Boolean(approved && permission && device.permissions?.[permission] === true && trusted.permissions?.[permission] === true);
-    const signedData = {
-        action,
-        payload: claimedCommand.payload || {},
-        senderId,
-        senderUid: claimedCommand.senderUid,
-        createdAt
-    };
-    const signatureValid = permitted && await wppVerifyRemoteCommand(trusted.publicKey, signedData, claimedCommand.signature);
-    if (!permitted || !signatureValid) {
-        await commandRef.remove();
-        console.warn('Perintah ditolak oleh validasi Master (approval, izin, atau tanda tangan).', senderId, action);
-        return;
-    }
-
     try {
+        // Baca lease Master dan izin perangkat langsung dari RTDB, bukan hanya cache listener.
+        const masterSnapshot = await wppSessionRef.child('master').once('value');
+        const activeMaster = masterSnapshot.val() || {};
+        const ownsCurrentLease = activeMaster.deviceId === remoteDeviceId &&
+            activeMaster.sessionId === WPP_MASTER_TAB_ID &&
+            activeMaster.uid === currentUser?.uid &&
+            activeMaster.status === 'online';
+        if (!ownsCurrentLease) {
+            wppIsMaster = false;
+            wppStopMasterHeartbeat();
+            wppDetachMasterCommandListener();
+            if (localStorage.getItem(WPP_MASTER_TAB_LOCK_KEY) === WPP_MASTER_TAB_ID) localStorage.removeItem(WPP_MASTER_TAB_LOCK_KEY);
+            wppUpdateUi();
+            return;
+        }
+
+        const senderId = String(claimedCommand.senderId || '');
+        if (!/^[A-Za-z0-9_-]{8,128}$/.test(senderId)) {
+            console.warn('Perintah Remote memiliki senderId yang tidak valid.');
+            return;
+        }
+        const action = String(claimedCommand.action || '').toUpperCase();
+        const permission = wppActionPermission(action);
+        const createdAt = Number(claimedCommand.createdAt || 0);
+        const startedAt = Number(activeMaster.startedAt || 0);
+        if (!createdAt || createdAt < startedAt) return;
+
+        const deviceSnapshot = await wppSessionRef.child('devices').child(senderId).once('value');
+        const device = deviceSnapshot.val();
+        const trusted = wppTrustedApprovals[senderId];
+        const approved = Boolean(
+            device &&
+            device.role === 'remote_operator' &&
+            device.status === 'approved' &&
+            device.uid === claimedCommand.senderUid &&
+            claimedCommand.senderUid === currentUser?.uid &&
+            trusted?.status === 'approved' &&
+            trusted.uid === claimedCommand.senderUid &&
+            trusted.publicKey &&
+            device.publicKey === trusted.publicKey
+        );
+        const permitted = Boolean(
+            approved &&
+            permission &&
+            device.permissions?.[permission] === true &&
+            trusted.permissions?.[permission] === true
+        );
+        const signedData = {
+            action,
+            payload: claimedCommand.payload || {},
+            senderId,
+            senderUid: claimedCommand.senderUid,
+            createdAt
+        };
+        const signatureValid = permitted &&
+            await wppVerifyRemoteCommand(trusted.publicKey, signedData, claimedCommand.signature);
+        if (!permitted || !signatureValid) {
+            console.warn('Perintah ditolak oleh validasi Master (approval, izin, tanda tangan, atau lease).', senderId, action);
+            return;
+        }
+
         await wppExecuteMasterAction(action, claimedCommand.payload || {});
     } catch (error) {
-        console.error('Perintah ' + action + ' gagal di PC Master.', error);
-        showToast('Perintah Remote Gagal', error.message || action, 'error');
+        console.error('Perintah Remote gagal divalidasi atau dijalankan di PC Master.', error);
+        showToast('Perintah Remote Gagal', error.message || 'Perintah tidak dapat dijalankan.', 'error');
     } finally {
-        await commandRef.remove();
+        await commandRef.remove().catch(error => console.warn('Perintah selesai belum dapat dihapus dari antrean.', error));
     }
 }
+
 async function wppExecuteMasterAction(action, payload) {
     switch (action) {
         case 'NEXT_SLIDE': return navigateSlide('down');
