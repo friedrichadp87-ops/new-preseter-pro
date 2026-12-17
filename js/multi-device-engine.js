@@ -13,7 +13,7 @@ const WPP_ACTION_PERMISSION = {
     NEXT_SLIDE: 'slides', PREV_SLIDE: 'slides', SELECT_SLIDE: 'slides', SELECT_SERMON_SLIDE: 'slides', SELECT_SONG: 'slides', OPEN_SONGS: 'slides', TOGGLE_ACTION: 'slides',
     OPEN_BIBLE: 'bible', SELECT_BIBLE_TRANSLATION: 'bible', SHOW_BIBLE_VERSE: 'bible', OPEN_BACKGROUND: 'background', SELECT_BACKGROUND: 'background',
     CAMERA_ON: 'camera', CAMERA_OFF: 'camera', OPEN_PDF: 'pdf', PDF_NEXT_PAGE: 'pdf', PDF_PREV_PAGE: 'pdf',
-    SWITCH_VIDEO_SOURCE: 'mediaAudio', AUDIO_TOGGLE: 'mediaAudio', OPEN_SYSTEM_SETTINGS: 'systemSettings',
+    SWITCH_VIDEO_SOURCE: 'mediaAudio', AUDIO_TOGGLE: 'mediaAudio', SERMON_DISPLAY_CLEAR: 'slides', OPEN_SYSTEM_SETTINGS: 'systemSettings',
     SET_FONT_SIZE: 'systemSettings', SET_CHURCH_NAME: 'systemSettings', SET_MOTION_SETTING: 'systemSettings'
 };
 let wppSessionRef = null, wppSessionCallback = null, wppSessionData = null;
@@ -21,7 +21,7 @@ let wppCommandRef = null, wppCommandCallback = null, wppMasterHeartbeatTimer = n
 let wppDevicePresenceRef = null, wppServerTimeOffset = 0, wppMultiDeviceRole = '', wppIsMaster = false;
 let wppRemoteStatus = 'offline', wppRemotePermissions = {}, wppRemoteMasterName = '', wppRemoteDeviceRecord = null;
 let wppMasterCommandQueue = Promise.resolve(), wppTrustedApprovals = {};
-let wppCatalogCache = { backgrounds: [], pdfs: [], cameras: [], videos: [] }, wppLiveStateCache = null, wppMultiDeviceStarted = false;
+let wppCatalogCache = { backgrounds: [], pdfs: [], cameras: [], videos: [], sermonSlides: [] }, wppLiveStateCache = null, wppMultiDeviceStarted = false;
 let wppDeviceKeyPair = null;
 let wppDevicePublicKeyCache = '';
 function wppDeviceKeyStorageKey() {
@@ -267,6 +267,7 @@ function wppUpdateUi() {
     }
     if (isWppRemoteDevice() && typeof updateCameraButtonUI === 'function') updateCameraButtonUI();
     if (isWppRemoteDevice() && typeof renderMediaGallery === 'function') renderMediaGallery();
+    if (isWppRemoteDevice()) wppUpdateRemoteSermonList();
     if (isWppRemoteDevice()) wppBindRemoteNavigationGestures();
 }
 
@@ -409,7 +410,7 @@ function wppHandleRemoteSessionUpdate() {
     }
     wppRemoteDeviceRecord = existing; wppRemoteStatus = existing.status || 'pending';
     wppRemotePermissions = existing.status === 'approved' ? (existing.permissions || {}) : {};
-    wppLiveStateCache = wppSessionData.liveState || null; wppCatalogCache = wppSessionData.masterCatalog || { backgrounds: [], pdfs: [], cameras: [], videos: [] };
+    wppLiveStateCache = wppSessionData.liveState || null; wppCatalogCache = wppSessionData.masterCatalog || { backgrounds: [], pdfs: [], cameras: [], videos: [], sermonSlides: [] };
     if (existing.status === 'approved') wppStartRemoteHeartbeat(); else wppStopRemoteHeartbeat();
 }
 async function wppRegisterRemoteDevice() {
@@ -550,8 +551,17 @@ async function wppExecuteMasterAction(action, payload) {
     switch (action) {
         case 'NEXT_SLIDE': return navigateSlide('down');
         case 'PREV_SLIDE': return navigateSlide('up');
-        case 'SELECT_SLIDE': return selectSlide(Number(payload.index));
-        case 'SELECT_SERMON_SLIDE': return selectSermonSlide(Number(payload.index));
+        case 'SELECT_SLIDE': {
+            const index = Number(payload.index);
+            if (!Number.isInteger(index) || index < 0 || index >= activeSlides.length) throw new Error('Indeks slide tidak tersedia pada PC Master.');
+            return selectSlide(index);
+        }
+        case 'SELECT_SERMON_SLIDE': {
+            const index = Number(payload.index);
+            if (!Number.isInteger(index) || index < 0 || index >= sermonSlidesArray.length) throw new Error('Slide khotbah tidak tersedia pada PC Master.');
+            return selectSermonSlide(index);
+        }
+        case 'SERMON_DISPLAY_CLEAR': return toggleSermonDisplayClear();
         case 'SELECT_SONG':
             if (typeof payload.title !== 'string' || !Object.prototype.hasOwnProperty.call(songBank, payload.title)) throw new Error('Lagu tidak tersedia pada Bank Lagu PC Master.');
             return loadSongToQueue(payload.title);
@@ -580,6 +590,7 @@ async function wppExecuteMasterAction(action, payload) {
             throw new Error('Pilihan background tidak valid.');
         }
         case 'SWITCH_VIDEO_SOURCE': {
+            if (payload.videoId === 'current' && configBg?.type === 'video' && configBg.value) return applyBg('video', configBg.value);
             const item = (mediaGalleryArray || []).find(entry => 'library:' + entry.id === payload.videoId && entry.type === 'video');
             if (!item) throw new Error('Video tidak ditemukan di galeri PC Master.');
             return applyBg('video', item.data);
@@ -707,7 +718,7 @@ async function wppStartMasterSession() {
         wppSessionData = latestSessionSnapshot.val() || current;
         await wppReconcileTrustedDevices(wppSessionData);
         await ref.child('liveState').set({ mode: currentMode || '', songId: activeSongTitle || '', slideIndex: Number.isInteger(activeSlideIndex) ? activeSlideIndex : -1, totalSlides: activeSlides?.length || 0, cameraOn: Boolean(isCameraLive), backgroundId: '', bibleRef: '', pdfName: '', pdfPage: 1, audioPlaying: false, updatedAt: startedAt });
-        await ref.child('masterCatalog').set({ backgrounds: [], pdfs: [], cameras: [], videos: [] });
+        await ref.child('masterCatalog').set({ backgrounds: [], pdfs: [], cameras: [], videos: [], sermonSlides: [] });
         await wppStartMasterHeartbeat(); wppAttachMasterCommandListener(); await wppPublishMasterCatalog(); await wppPublishLiveState();
         wppUpdateUi(); showToast('Sesi Master Aktif', 'PC ini sekarang menjadi pusat eksekusi perintah Remote Operator.', 'success');
     } catch (error) {
@@ -845,7 +856,8 @@ async function wppPublishMasterCatalog() {
             if (found.length) cameras = found.map((device, index) => ({ id: 'camera:' + (index + 1), name: device.label || ('Kamera Master ' + (index + 1)) }));
         }
     } catch (_) {}
-    wppCatalogCache = { backgrounds, pdfs: [], cameras, videos };
+    const sermonSlides = (sermonSlidesArray || []).map((item, index) => ({ id: 'sermon:' + index, index, name: item.name || ('Slide ' + (index + 1)) }));
+    wppCatalogCache = { backgrounds, pdfs: [], cameras, videos, sermonSlides };
     await wppSessionRef.child('masterCatalog').set(wppCatalogCache).catch(error => console.warn('Katalog Master gagal diperbarui.', error));
 }
 function wppBuildLiveState(payload = {}) {
@@ -1025,4 +1037,38 @@ function wppBindRemoteNavigationGestures() {
     }, { passive: true });
     const subtitle = document.getElementById('active-content-subtitle');
     if (subtitle) subtitle.textContent = 'Remote Master aktif: geser ke kiri/kanan pada area antrean untuk berpindah slide. Pilih lagu melalui menu Bank Lagu.';
+}
+
+function wppUpdateRemoteSermonList(container) {
+    const target = container || document.getElementById('sermon-list-container');
+    if (!target || !isWppRemoteDevice()) return false;
+    target.replaceChildren();
+    const items = wppCatalogCache.sermonSlides || [];
+    const badge = document.getElementById('sermon-counter-badge');
+    if (badge) badge.textContent = items.length + ' Slide · PC Master';
+    if (!items.length) {
+        const empty = document.createElement('div');
+        empty.className = 'text-center py-8 text-gray-500 italic text-[11px] border border-dashed border-gray-800 rounded-lg p-4';
+        empty.textContent = 'Belum ada slide khotbah di PC Master. Unggah gambar PPT dari komputer Operator.';
+        target.appendChild(empty);
+        return true;
+    }
+    const live = wppLiveStateCache || {};
+    items.forEach(item => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        const isActive = live.mode === 'sermon' && Number(live.slideIndex) === Number(item.index);
+        button.className = 'w-full rounded-lg border ' + (isActive ? 'border-blue-500 bg-blue-950/30' : 'border-gray-800 bg-gray-800/40 hover:border-blue-500') + ' p-3 text-left flex items-center gap-3 transition';
+        button.disabled = wppRemoteStatus !== 'approved' || wppRemotePermissions.slides !== true;
+        const number = document.createElement('span');
+        number.className = 'shrink-0 rounded bg-gray-900 px-2 py-1 text-[10px] font-mono text-gray-400';
+        number.textContent = String(Number(item.index) + 1);
+        const name = document.createElement('span');
+        name.className = 'min-w-0 flex-1 text-[11px] text-gray-200 truncate';
+        name.textContent = item.name || ('Slide ' + (Number(item.index) + 1));
+        button.append(number, name);
+        button.addEventListener('click', () => sendWppRemoteCommand('SELECT_SERMON_SLIDE', { index: Number(item.index) }));
+        target.appendChild(button);
+    });
+    return true;
 }
