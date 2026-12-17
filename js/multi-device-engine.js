@@ -7,13 +7,13 @@ const WPP_PERMISSION_KEYS = ['slides', 'bible', 'background', 'camera', 'pdf', '
 const WPP_PERMISSION_LABELS = {
     slides: 'Navigasi slide dan lirik', bible: 'Mengakses Alkitab', background: 'Mengendalikan background',
     camera: 'Mengendalikan kamera Master', pdf: 'Mengakses materi PDF',
-    mediaAudio: 'Mengendalikan audio dan video', systemSettings: 'Mengubah pengaturan sistem'
+    mediaAudio: 'Audio / pemutar media (belum tersedia)', systemSettings: 'Mengubah pengaturan sistem'
 };
 const WPP_ACTION_PERMISSION = {
     NEXT_SLIDE: 'slides', PREV_SLIDE: 'slides', SELECT_SLIDE: 'slides', SELECT_SERMON_SLIDE: 'slides', SELECT_SONG: 'slides', OPEN_SONGS: 'slides', TOGGLE_ACTION: 'slides',
     OPEN_BIBLE: 'bible', SELECT_BIBLE_TRANSLATION: 'bible', SHOW_BIBLE_VERSE: 'bible', OPEN_BACKGROUND: 'background', SELECT_BACKGROUND: 'background',
     CAMERA_ON: 'camera', CAMERA_OFF: 'camera', OPEN_PDF: 'pdf', PDF_NEXT_PAGE: 'pdf', PDF_PREV_PAGE: 'pdf',
-    SWITCH_VIDEO_SOURCE: 'mediaAudio', AUDIO_TOGGLE: 'mediaAudio', SERMON_DISPLAY_CLEAR: 'slides', OPEN_SYSTEM_SETTINGS: 'systemSettings',
+    SWITCH_VIDEO_SOURCE: 'background', AUDIO_TOGGLE: 'mediaAudio', SERMON_DISPLAY_CLEAR: 'slides', OPEN_SYSTEM_SETTINGS: 'systemSettings',
     SET_FONT_SIZE: 'systemSettings', SET_CHURCH_NAME: 'systemSettings', SET_MOTION_SETTING: 'systemSettings'
 };
 let wppSessionRef = null, wppSessionCallback = null, wppSessionData = null;
@@ -133,7 +133,7 @@ function wppDeviceName() {
     return platform + (/android|iphone|ipad|mobile/i.test(navigator.userAgent || '') ? ' · Mobile' : ' · Desktop');
 }
 function wppDefaultPermissions() {
-    return { slides: true, bible: true, background: true, camera: true, pdf: false, mediaAudio: true, systemSettings: false };
+    return { slides: true, bible: true, background: true, camera: true, pdf: false, mediaAudio: false, systemSettings: false };
 }
 function wppGetApprovalStorageKey() { return WPP_APPROVALS_KEY_PREFIX + ':' + activeGerejaId + ':' + (currentUser?.uid || 'anonymous'); }
 function wppLoadTrustedApprovals() {
@@ -255,7 +255,7 @@ function wppUpdateUi() {
             khotbah: slideAllowed,
             warta: false,
             playlist: false,
-            media: approved && (wppRemotePermissions.background === true || wppRemotePermissions.mediaAudio === true),
+            media: approved && wppRemotePermissions.background === true,
             motion: approved && wppRemotePermissions.systemSettings === true,
             remote: false,
             pengaturan: approved && wppRemotePermissions.systemSettings === true
@@ -316,7 +316,7 @@ function wppRenderDeviceList() {
                 const text = document.createElement('span');
                 text.textContent = key === 'pdf' ? 'Materi PDF (belum tersedia di Operator)' : WPP_PERMISSION_LABELS[key];
                 const input = document.createElement('input'); input.type = 'checkbox'; input.checked = permissions[key] === true; input.className = 'accent-emerald-500';
-                if (key === 'pdf') input.disabled = true;
+                if (key === 'pdf' || key === 'mediaAudio') input.disabled = true;
                 input.addEventListener('change', () => updateWppRemotePermissions(deviceId, Object.assign({}, permissions, { [key]: input.checked })));
                 label.append(text, input); wrap.appendChild(label);
             });
@@ -1000,7 +1000,7 @@ function wppUpdateRemoteMediaGallery(container) {
     items.forEach(item => {
         const button = document.createElement('button'); button.type = 'button';
         button.className = 'bg-gray-800 p-2 rounded-lg border border-gray-700 hover:border-purple-500 transition text-left';
-        const permission = item.type === 'video' ? 'mediaAudio' : 'background';
+        const permission = 'background';
         button.disabled = wppRemoteStatus !== 'approved' || wppRemotePermissions[permission] !== true;
         const name = document.createElement('span'); name.className = 'block text-[10px] text-gray-200 truncate'; name.textContent = item.name || 'Background';
         const type = document.createElement('span'); type.className = 'block text-[9px] text-gray-500 mt-1'; type.textContent = item.type === 'video' ? 'Video · PC Master' : 'Gambar · PC Master';
