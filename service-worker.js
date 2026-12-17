@@ -4,7 +4,7 @@
  * Firebase/authentication, remote media, and large Bible datasets are not cached here.
  */
 const WP_CACHE_PREFIX = "webpresenter-pro-shell-";
-const WP_CACHE_VERSION = "20261217-access-recovery-v1";
+const WP_CACHE_VERSION = "20261217-master-button-responsive-v1";
 const WP_CACHE_NAME = WP_CACHE_PREFIX + WP_CACHE_VERSION;
 
 const WP_APP_SHELL = [
@@ -23,7 +23,7 @@ const WP_APP_SHELL = [
   "/js/outputs.js",
   "/js/main.js",
   "/js/assistant-pdf.js",
-  "/js/multi-device-engine.js?v=20261217-connection-fast-v1",
+  "/js/multi-device-engine.js?v=20261217-master-button-responsive-v1",
   "/js/tutorial.js?v=20261215-wlspotlight-v5",
   "/js/pwa-register.js?v=20261216-pwa-v1"
 ];
