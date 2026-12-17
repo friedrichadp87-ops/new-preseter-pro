@@ -272,6 +272,9 @@ function activateDedicatedRemoteLayout() {
         const panel = document.getElementById(`panel-${name}`);
         if (panel) panel.classList.add('hidden');
     });
+    const legacyRemoteUi = document.getElementById('legacy-remote-ui');
+    if (legacyRemoteUi) legacyRemoteUi.classList.remove('hidden');
+    document.getElementById('wpp-master-control-area')?.classList.add('hidden');
     const remotePanel = document.getElementById('panel-remote');
     if (remotePanel) {
         remotePanel.classList.remove('hidden');
@@ -1138,6 +1141,10 @@ function renderQueue() {
 }
 
 function selectSlide(index) {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        sendWppRemoteCommand('SELECT_SLIDE', { index: Number(index) });
+        return;
+    }
     turnOffCamera(); 
     
     actionStates.clear = false;
@@ -1172,6 +1179,10 @@ function selectSlide(index) {
 }
 
 function toggleAction(action) {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        if (['clear', 'black', 'logo'].includes(action)) sendWppRemoteCommand('TOGGLE_ACTION', { target: action });
+        return;
+    }
     actionStates[action] = !actionStates[action];
     if (action === 'clear') {
         if(actionStates.clear) { actionStates.black = false; actionStates.logo = false; }
@@ -1388,6 +1399,7 @@ function broadcastState() {
             });
         }
     }
+    if (typeof publishWppLiveState === 'function') publishWppLiveState(payload);
 }
 
 function initPeer() {
@@ -1489,6 +1501,11 @@ function connectToRemoteTarget() {
 }
 
 function navigateSlide(direction) {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        if (direction === 'down') sendWppRemoteCommand('NEXT_SLIDE', {});
+        else if (direction === 'up') sendWppRemoteCommand('PREV_SLIDE', {});
+        return;
+    }
     if (currentMode === 'sermon' && sermonSlidesArray.length > 0) {
         let nextIdx = currentSermonIndex;
         if (direction === 'down') {
