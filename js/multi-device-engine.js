@@ -384,7 +384,11 @@ function wppStartSessionListener() {
         if (isWppRemoteDevice()) wppHandleRemoteSessionUpdate();
         else {
             const master = wppSessionData?.master;
-            wppIsMaster = Boolean(wppIsMaster && localStorage.getItem(WPP_MASTER_TAB_LOCK_KEY) === WPP_MASTER_TAB_ID && master && master.deviceId === remoteDeviceId && master.status === 'online');
+            wppIsMaster = Boolean(wppIsMaster &&
+                localStorage.getItem(WPP_MASTER_TAB_LOCK_KEY) === WPP_MASTER_TAB_ID &&
+                master && master.deviceId === remoteDeviceId &&
+                master.sessionId === WPP_MASTER_TAB_ID &&
+                master.status === 'online');
             if (wppIsMaster) {
                 // Listener sesi hanya menjaga lease/antrean. Jangan publish state dari
                 // callback ini karena setiap publish akan memicu callback yang sama lagi.
@@ -956,12 +960,14 @@ function publishWppMasterCatalog() { if (wppIsMaster) wppPublishMasterCatalog();
 
 function startWppMultiDeviceEngine(role = '') {
     if (wppMultiDeviceStarted && wppSessionRef) return;
+    wppMultiDeviceRole = role || (wppIsMultiRemoteMode() ? 'remote_operator' : 'operator');
     if (!firebaseActive || !currentUser || !activeGerejaId) {
+        wppRemoteStatus = isWppRemoteDevice() ? 'offline' : wppRemoteStatus;
+        wppUpdateUi();
         showToast('Multi-Device Belum Siap', 'Akun ini belum memiliki gerejaId aktif pada profil GKIN HUB. Hubungi Administrator gereja.', 'warning');
         return;
     }
     wppMultiDeviceStarted = true;
-    wppMultiDeviceRole = role || (wppIsMultiRemoteMode() ? 'remote_operator' : 'operator');
     wppLoadTrustedApprovals(); wppSessionRef = wppGetSessionRef();
     firebase.database().ref('.info/serverTimeOffset').on('value', snapshot => { wppServerTimeOffset = Number(snapshot.val() || 0); });
     wppStartSessionListener();
