@@ -761,6 +761,9 @@ function setAuthTab(tab) {
     }
 
     async function signOutUser() {
+        // Tutup lease Master sebelum Authentication dilepas agar status sesi bersih.
+        if (typeof wppStopMasterSession === 'function' && wppIsMaster) await wppStopMasterSession();
+        if (typeof stopWppMultiDeviceEngine === 'function') stopWppMultiDeviceEngine();
         currentAppAccessMode = '';
         hideAppModeLayers();
         detachCloudListeners();
