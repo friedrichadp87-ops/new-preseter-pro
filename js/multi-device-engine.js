@@ -1,6 +1,8 @@
 /* WebPresenter Pro — Multi-Device Engine. Isolated RTDB namespace; classic script. */
 const WPP_SESSION_ROOT = 'wpp_sessions';
 const WPP_APPROVALS_KEY_PREFIX = 'wppApprovedDevicesV1';
+const WPP_MASTER_TAB_LOCK_KEY = 'wppMasterTabLockV1';
+const WPP_MASTER_TAB_ID = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('master-tab-' + Date.now() + '-' + Math.random().toString(36).slice(2));
 const WPP_PERMISSION_KEYS = ['slides', 'bible', 'background', 'camera', 'pdf', 'mediaAudio', 'systemSettings'];
 const WPP_PERMISSION_LABELS = {
     slides: 'Navigasi slide dan lirik', bible: 'Mengakses Alkitab', background: 'Mengendalikan background',
@@ -186,7 +188,7 @@ function wppStartSessionListener() {
         if (isWppRemoteDevice()) wppHandleRemoteSessionUpdate();
         else {
             const master = wppSessionData?.master;
-            wppIsMaster = Boolean(master && master.deviceId === remoteDeviceId && master.status === 'online');
+            wppIsMaster = Boolean(wppIsMaster && localStorage.getItem(WPP_MASTER_TAB_LOCK_KEY) === WPP_MASTER_TAB_ID && master && master.deviceId === remoteDeviceId && master.status === 'online');
             if (wppIsMaster) {
                 wppAttachMasterCommandListener(); wppStartMasterHeartbeat();
                 wppPublishMasterCatalog(); wppPublishLiveState();
@@ -388,7 +390,7 @@ async function wppStartMasterSession() {
     const presence = old?.deviceId ? current.presence?.master?.[old.deviceId] : null;
     const seen = Number(presence?.lastSeen || old?.lastSeen || old?.startedAt || 0);
     const looksOnline = old?.status === 'online' && seen > 0 && (wppNow() - seen) < 70000 && presence?.online !== false;
-    let takeover = false;
+    let takeover = Boolean(old && old.deviceId !== remoteDeviceId && !looksOnline);
     if (looksOnline && old.deviceId !== remoteDeviceId) {
         takeover = await customConfirm('Ambil Alih Operator Master', 'Master saat ini adalah ' + (old.deviceName || 'perangkat lain') + '. Mengambil alih akan memutus kendali perangkat tersebut. Lanjutkan?');
         if (!takeover) return;
@@ -397,6 +399,7 @@ async function wppStartMasterSession() {
         await ref.child('ownerUid').set(currentUser.uid);
         await ref.child('churchId').set(activeGerejaId);
         const startedAt = wppNow();
+        localStorage.setItem(WPP_MASTER_TAB_LOCK_KEY, WPP_MASTER_TAB_ID);
         const result = await ref.child('master').transaction(existing => {
             if (existing && existing.status === 'online' && existing.deviceId !== remoteDeviceId && !takeover) {
                 if (wppNow() - Number(existing.lastSeen || existing.startedAt || 0) < 70000) return;
@@ -409,7 +412,11 @@ async function wppStartMasterSession() {
         await ref.child('masterCatalog').set({ backgrounds: [], pdfs: [], cameras: [], videos: [] });
         await wppStartMasterHeartbeat(); wppAttachMasterCommandListener(); await wppPublishMasterCatalog(); await wppPublishLiveState();
         wppUpdateUi(); showToast('Sesi Master Aktif', 'PC ini sekarang menjadi pusat eksekusi perintah Remote Operator.', 'success');
-    } catch (error) { wppIsMaster = false; showToast('Gagal Memulai Master', error.message || 'Sesi Master tidak dapat dimulai.', 'error'); }
+    } catch (error) {
+        wppIsMaster = false;
+        if (localStorage.getItem(WPP_MASTER_TAB_LOCK_KEY) === WPP_MASTER_TAB_ID) localStorage.removeItem(WPP_MASTER_TAB_LOCK_KEY);
+        showToast('Gagal Memulai Master', error.message || 'Sesi Master tidak dapat dimulai.', 'error');
+    }
 }
 async function wppStopMasterSession() {
     if (!wppIsMaster || !wppSessionRef) return;
@@ -422,7 +429,9 @@ async function wppStopMasterSession() {
         await presence.set({ online: false, lastSeen: firebase.database.ServerValue.TIMESTAMP });
         await presence.onDisconnect().cancel();
     } catch (error) { console.warn('Sesi Master tidak dapat dihentikan dengan bersih.', error); }
-    wppIsMaster = false; wppStopMasterHeartbeat(); wppDetachMasterCommandListener(); wppUpdateUi();
+    wppIsMaster = false;
+    if (localStorage.getItem(WPP_MASTER_TAB_LOCK_KEY) === WPP_MASTER_TAB_ID) localStorage.removeItem(WPP_MASTER_TAB_LOCK_KEY);
+    wppStopMasterHeartbeat(); wppDetachMasterCommandListener(); wppUpdateUi();
     showToast('Sesi Master Berakhir', 'PC ini tidak lagi menerima perintah Remote.', 'success');
 }
 async function wppToggleMasterSession() { return wppIsMaster ? wppStopMasterSession() : wppStartMasterSession(); }
@@ -668,3 +677,12 @@ function wppUpdateRemoteMediaGallery(container) {
     });
     target.appendChild(grid); return true;
 }
+
+window.addEventListener('storage', event => {
+    if (event.key === WPP_MASTER_TAB_LOCK_KEY && wppIsMaster && event.newValue !== WPP_MASTER_TAB_ID) {
+        wppIsMaster = false;
+        wppStopMasterHeartbeat();
+        wppDetachMasterCommandListener();
+        wppUpdateUi();
+    }
+});
