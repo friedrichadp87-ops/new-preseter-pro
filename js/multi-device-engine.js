@@ -267,7 +267,10 @@ function wppUpdateUi() {
     }
     if (isWppRemoteDevice() && typeof updateCameraButtonUI === 'function') updateCameraButtonUI();
     if (isWppRemoteDevice() && typeof renderMediaGallery === 'function') renderMediaGallery();
-    if (isWppRemoteDevice()) wppUpdateRemoteSermonList();
+    if (isWppRemoteDevice()) {
+        wppUpdateRemoteSermonList();
+        if (typeof updateSermonDisplayClearButtonUI === 'function') updateSermonDisplayClearButtonUI();
+    }
     if (isWppRemoteDevice()) wppBindRemoteNavigationGestures();
 }
 
@@ -732,7 +735,7 @@ async function wppStopMasterSession() {
     const masterRef = wppSessionRef.child('master'), presence = wppSessionRef.child('presence/master/' + WPP_MASTER_TAB_ID);
     try {
         await masterRef.transaction(existing => {
-            if (!existing || existing.deviceId !== remoteDeviceId) return;
+            if (!existing || existing.deviceId !== remoteDeviceId || existing.sessionId !== WPP_MASTER_TAB_ID) return;
             return Object.assign({}, existing, { status: 'offline', lastSeen: wppNow() });
         }, undefined, false);
         await presence.set({ online: false, lastSeen: firebase.database.ServerValue.TIMESTAMP });
@@ -874,7 +877,9 @@ function wppBuildLiveState(payload = {}) {
         slideIndex: Number.isInteger(activeIndex) ? activeIndex : -1,
         totalSlides,
         cameraOn: Boolean(isCameraLive), backgroundId: currentBackgroundId,
-        bibleRef: verse, pdfName: '', pdfPage: 1, audioPlaying: false, updatedAt: firebase.database.ServerValue.TIMESTAMP
+        bibleRef: verse, pdfName: '', pdfPage: 1, audioPlaying: false,
+        sermonDisplayCleared: Boolean(sermonDisplayCleared),
+        updatedAt: firebase.database.ServerValue.TIMESTAMP
     };
 }
 async function wppPublishLiveState(payload = {}) {
