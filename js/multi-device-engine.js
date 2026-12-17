@@ -23,8 +23,10 @@ let wppRemoteStatus = 'offline', wppRemotePermissions = {}, wppRemoteMasterName 
 let wppMasterCommandQueue = Promise.resolve(), wppTrustedApprovals = {};
 let wppCatalogCache = { backgrounds: [], pdfs: [], cameras: [], videos: [], sermonSlides: [] }, wppLiveStateCache = null, wppMultiDeviceStarted = false;
 let wppDeviceKeyPair = null;
+let wppDeviceKeyPairPromise = null;
 let wppDevicePublicKeyCache = '';
 let wppAudioUnlockContext = null;
+let wppMasterStartInFlight = false;
 let wppPairingRequestInFlight = false;
 let wppPairingErrorMessage = '';
 function wppDeviceKeyStorageKey() {
@@ -66,35 +68,44 @@ function wppCanonicalJson(value) {
 }
 async function wppGetDeviceKeyPair() {
     if (wppDeviceKeyPair) return wppDeviceKeyPair;
-    if (!window.crypto?.subtle) throw new Error('Browser ini tidak mendukung kunci keamanan Remote. Gunakan Chrome/Edge melalui HTTPS.');
-    const storageKey = wppDeviceKeyStorageKey();
-    let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch (_) {}
-    if (saved?.privateJwk && saved?.publicKey) {
-        try {
-            const privateKey = await crypto.subtle.importKey(
-                'jwk', saved.privateJwk,
-                { name: 'ECDSA', namedCurve: 'P-256' },
-                false, ['sign']
-            );
-            wppDeviceKeyPair = { privateKey, publicKey: saved.publicKey };
-            wppDevicePublicKeyCache = saved.publicKey;
-            return wppDeviceKeyPair;
-        } catch (error) {
-            console.warn('Kunci perangkat Remote lama tidak dapat dibuka. Membuat kunci baru.', error);
+    // Single-flight: warming up and pairing share one key-generation/import operation.
+    if (wppDeviceKeyPairPromise) return wppDeviceKeyPairPromise;
+    wppDeviceKeyPairPromise = (async () => {
+        if (!window.crypto?.subtle) throw new Error('Browser ini tidak mendukung kunci keamanan Remote. Gunakan Chrome/Edge melalui HTTPS.');
+        const storageKey = wppDeviceKeyStorageKey();
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch (_) {}
+        if (saved?.privateJwk && saved?.publicKey) {
+            try {
+                const privateKey = await crypto.subtle.importKey(
+                    'jwk', saved.privateJwk,
+                    { name: 'ECDSA', namedCurve: 'P-256' },
+                    false, ['sign']
+                );
+                wppDeviceKeyPair = { privateKey, publicKey: saved.publicKey };
+                wppDevicePublicKeyCache = saved.publicKey;
+                return wppDeviceKeyPair;
+            } catch (error) {
+                console.warn('Kunci perangkat Remote lama tidak dapat dibuka. Membuat kunci baru.', error);
+            }
         }
+        const pair = await crypto.subtle.generateKey(
+            { name: 'ECDSA', namedCurve: 'P-256' },
+            true,
+            ['sign', 'verify']
+        );
+        const privateJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+        const publicKey = wppBytesToBase64(await crypto.subtle.exportKey('raw', pair.publicKey));
+        localStorage.setItem(storageKey, JSON.stringify({ privateJwk, publicKey }));
+        wppDeviceKeyPair = { privateKey: pair.privateKey, publicKey };
+        wppDevicePublicKeyCache = publicKey;
+        return wppDeviceKeyPair;
+    })();
+    try {
+        return await wppDeviceKeyPairPromise;
+    } finally {
+        wppDeviceKeyPairPromise = null;
     }
-    const pair = await crypto.subtle.generateKey(
-        { name: 'ECDSA', namedCurve: 'P-256' },
-        true,
-        ['sign', 'verify']
-    );
-    const privateJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
-    const publicKey = wppBytesToBase64(await crypto.subtle.exportKey('raw', pair.publicKey));
-    localStorage.setItem(storageKey, JSON.stringify({ privateJwk, publicKey }));
-    wppDeviceKeyPair = { privateKey: pair.privateKey, publicKey };
-    wppDevicePublicKeyCache = publicKey;
-    return wppDeviceKeyPair;
 }
 async function wppSignRemoteCommand(command) {
     const pair = await wppGetDeviceKeyPair();
@@ -275,6 +286,13 @@ function wppUpdateUi() {
                 tabButton.title = allowed ? '' : 'Izin fitur ini belum diaktifkan oleh Operator Master.';
             }
         });
+    }
+    if (button) {
+        button.disabled = wppMasterStartInFlight;
+        if (wppMasterStartInFlight) {
+            button.textContent = 'Menyiapkan Sesi Master...';
+            button.className = 'w-full rounded-lg bg-gray-700 text-gray-300 font-semibold py-2.5 cursor-wait';
+        }
     }
     if (isWppRemoteDevice() && typeof updateCameraButtonUI === 'function') updateCameraButtonUI();
     if (isWppRemoteDevice() && typeof renderMediaGallery === 'function') renderMediaGallery();
@@ -768,57 +786,112 @@ async function wppReconcileTrustedDevices(sessionData) {
     }
 }
 async function wppStartMasterSession() {
-    // Satu klik dari Operator membuka/resume AudioContext dan membiarkannya hidup
-    // agar player media masa depan dapat memakai browser activation PC Master.
+    if (wppMasterStartInFlight) return;
+    if (currentAppAccessMode !== 'operator' || !firebaseActive || !currentUser || !activeGerejaId) {
+        showToast('Master Tidak Dapat Dimulai', 'Pilih Mode Operator dan pastikan profil GKIN HUB memiliki gerejaId aktif.', 'warning');
+        return;
+    }
+
+    const ref = wppGetSessionRef();
+    if (!ref) {
+        showToast('Master Tidak Dapat Dimulai', 'Referensi Firebase untuk sesi gereja belum tersedia.', 'error');
+        return;
+    }
+
+    wppMasterStartInFlight = true;
+    wppUpdateUi();
+
+    // Audio activation is useful for future media controls, but must never delay
+    // the Master connection handshake.
     try {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
         if (AudioContextClass) {
             if (!wppAudioUnlockContext || wppAudioUnlockContext.state === 'closed') {
                 wppAudioUnlockContext = new AudioContextClass();
             }
-            if (wppAudioUnlockContext.state !== 'running') await wppAudioUnlockContext.resume();
+            if (wppAudioUnlockContext.state !== 'running') {
+                wppAudioUnlockContext.resume().catch(error => console.info('Audio unlock dilewati:', error));
+            }
         }
     } catch (unlockError) {
         console.info('Audio unlock tidak tersedia atau tidak diperlukan pada browser ini.', unlockError);
-        showToast('Audio Browser', 'Browser belum mengaktifkan audio. Klik kembali tombol Mulai Sesi Master atau periksa izin audio.', 'warning');
     }
-    if (currentAppAccessMode !== 'operator' || !firebaseActive || !currentUser || !activeGerejaId) {
-        showToast('Master Tidak Dapat Dimulai', 'Pilih Mode Operator dan pastikan profil GKIN HUB memiliki gerejaId aktif.', 'warning'); return;
-    }
-    const ref = wppGetSessionRef(); if (!ref) return;
-    const current = (await ref.once('value')).val() || {}, old = current.master;
-    const presence = old?.deviceId ? current.presence?.master?.[old.sessionId || old.deviceId] : null;
-    const seen = Number(presence?.lastSeen || old?.lastSeen || old?.startedAt || 0);
-    const looksOnline = old?.status === 'online' && seen > 0 && (wppNow() - seen) < 70000 && presence?.online !== false;
-    let takeover = Boolean(old && old.deviceId !== remoteDeviceId && !looksOnline);
-    if (looksOnline && old.deviceId !== remoteDeviceId) {
-        takeover = await customConfirm('Ambil Alih Operator Master', 'Master saat ini adalah ' + (old.deviceName || 'perangkat lain') + '. Mengambil alih akan memutus kendali perangkat tersebut. Lanjutkan?');
-        if (!takeover) return;
-    }
+
     try {
+        // Read only the lease and its presence instead of downloading the entire
+        // session tree (catalog, device list and command queue).
+        const masterSnapshot = await ref.child('master').once('value');
+        const old = masterSnapshot.val() || wppSessionData?.master || null;
+        let presence = null;
+        if (old?.deviceId) {
+            const presenceSnapshot = await ref.child('presence/master/' + (old.sessionId || old.deviceId)).once('value');
+            presence = presenceSnapshot.val();
+        }
+
+        const seen = Number(presence?.lastSeen || old?.lastSeen || old?.startedAt || 0);
+        const looksOnline = old?.status === 'online' && seen > 0 && (wppNow() - seen) < 70000 && presence?.online !== false;
+        let takeover = Boolean(old && old.deviceId !== remoteDeviceId && !looksOnline);
+        if (looksOnline && old.deviceId !== remoteDeviceId) {
+            takeover = await customConfirm('Ambil Alih Operator Master', 'Master saat ini adalah ' + (old.deviceName || 'perangkat lain') + '. Mengambil alih akan memutus kendali perangkat tersebut. Lanjutkan?');
+            if (!takeover) return;
+        }
+
+        // Preserve the existing ownership checks and lease transaction.
         await ref.child('ownerUid').set(currentUser.uid);
         await ref.child('churchId').set(activeGerejaId);
         const startedAt = wppNow();
         localStorage.setItem(WPP_MASTER_TAB_LOCK_KEY, WPP_MASTER_TAB_ID);
+        const masterRecord = {
+            deviceId: remoteDeviceId,
+            sessionId: WPP_MASTER_TAB_ID,
+            deviceName: wppDeviceName(),
+            uid: currentUser.uid,
+            status: 'online',
+            startedAt,
+            lastSeen: startedAt
+        };
         const result = await ref.child('master').transaction(existing => {
             if (existing && existing.status === 'online' && existing.deviceId !== remoteDeviceId && !takeover) {
                 if (wppNow() - Number(existing.lastSeen || existing.startedAt || 0) < 70000) return;
             }
-            return { deviceId: remoteDeviceId, sessionId: WPP_MASTER_TAB_ID, deviceName: wppDeviceName(), uid: currentUser.uid, status: 'online', startedAt, lastSeen: startedAt };
+            return masterRecord;
         }, undefined, false);
         if (!result.committed) throw new Error('Master lain masih aktif. Pastikan komputer tersebut sudah offline atau gunakan Ambil Alih.');
-        wppIsMaster = true; wppMultiDeviceRole = 'master'; wppLoadTrustedApprovals();
-        const latestSessionSnapshot = await ref.once('value');
-        wppSessionData = latestSessionSnapshot.val() || current;
-        await wppReconcileTrustedDevices(wppSessionData);
-        await ref.child('liveState').set({ mode: currentMode || '', songId: activeSongTitle || '', slideIndex: Number.isInteger(activeSlideIndex) ? activeSlideIndex : -1, totalSlides: activeSlides?.length || 0, cameraOn: Boolean(isCameraLive), backgroundId: '', bibleRef: '', pdfName: '', pdfPage: 1, audioPlaying: false, updatedAt: startedAt });
-        await ref.child('masterCatalog').set({ backgrounds: [], pdfs: [], cameras: [], videos: [], sermonSlides: [] });
-        await wppStartMasterHeartbeat(); wppAttachMasterCommandListener(); await wppPublishMasterCatalog(); await wppPublishLiveState();
-        wppUpdateUi(); showToast('Sesi Master Aktif', 'PC ini sekarang menjadi pusat eksekusi perintah Remote Operator.', 'success');
+
+        // Make the Master responsive immediately after the lease is secured.
+        wppIsMaster = true;
+        wppMultiDeviceRole = 'master';
+        wppLoadTrustedApprovals();
+        wppSessionData = Object.assign({}, wppSessionData || {}, {
+            ownerUid: currentUser.uid,
+            churchId: activeGerejaId,
+            master: masterRecord
+        });
+        wppStartMasterHeartbeat();
+        wppAttachMasterCommandListener();
+        wppUpdateUi();
+        showToast('Sesi Master Aktif', 'PC ini sekarang menjadi pusat eksekusi perintah Remote.', 'success');
+
+        // Catalog/state hydration and reapproval checks run in parallel in the
+        // background. A slow camera enumeration or old-device check no longer
+        // blocks the Remote pairing window from opening.
+        Promise.all([
+            wppPublishMasterCatalog(),
+            wppPublishLiveState(),
+            ref.child('devices').once('value').then(snapshot =>
+                wppReconcileTrustedDevices({ devices: snapshot.val() || {} })
+            )
+        ]).catch(error => {
+            console.warn('Pemuatan awal data Master belum lengkap.', error);
+            showToast('Master Aktif · Sinkronisasi', 'Sesi sudah aktif, sebagian informasi perangkat/media masih disinkronkan.', 'warning');
+        });
     } catch (error) {
         wppIsMaster = false;
         if (localStorage.getItem(WPP_MASTER_TAB_LOCK_KEY) === WPP_MASTER_TAB_ID) localStorage.removeItem(WPP_MASTER_TAB_LOCK_KEY);
         showToast('Gagal Memulai Master', error.message || 'Sesi Master tidak dapat dimulai.', 'error');
+    } finally {
+        wppMasterStartInFlight = false;
+        wppUpdateUi();
     }
 }
 async function wppStopMasterSession() {
@@ -994,7 +1067,18 @@ function startWppMultiDeviceEngine(role = '') {
     wppLoadTrustedApprovals(); wppSessionRef = wppGetSessionRef();
     firebase.database().ref('.info/serverTimeOffset').on('value', snapshot => { wppServerTimeOffset = Number(snapshot.val() || 0); });
     wppStartSessionListener();
-    if (isWppRemoteDevice()) { wppRemoteStatus = 'offline'; wppUpdateUi(); }
+    if (isWppRemoteDevice()) {
+        wppRemoteStatus = 'offline';
+        wppUpdateUi();
+        // Prepare/import the device identity while the user is viewing the app,
+        // not after the Master has already appeared online.
+        wppGetDeviceKeyPair().catch(error => {
+            console.error('Persiapan keamanan Remote gagal.', error);
+            wppPairingErrorMessage = error.message || 'Kunci keamanan Remote tidak dapat disiapkan.';
+            wppRemoteStatus = 'pairing_error';
+            wppUpdateUi();
+        });
+    }
 }
 function stopWppMultiDeviceEngine() {
     if (wppRemoteSettingTimer) clearTimeout(wppRemoteSettingTimer);
@@ -1004,8 +1088,9 @@ function stopWppMultiDeviceEngine() {
     wppStopMasterHeartbeat(); wppStopRemoteHeartbeat();
     wppSessionRef = null; wppSessionCallback = null; wppSessionData = null; wppCommandRef = null; wppCommandCallback = null;
     wppIsMaster = false; wppMultiDeviceStarted = false; wppMultiDeviceRole = ''; wppRemoteStatus = 'offline'; wppRemotePermissions = {};
-    wppDeviceKeyPair = null; wppDevicePublicKeyCache = '';
+    wppDeviceKeyPair = null; wppDeviceKeyPairPromise = null; wppDevicePublicKeyCache = '';
     wppPairingRequestInFlight = false; wppPairingErrorMessage = '';
+    wppMasterStartInFlight = false;
     wppUpdateUi();
 }
 function wppStartSessionListener() {
