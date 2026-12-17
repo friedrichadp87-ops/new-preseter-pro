@@ -49,7 +49,7 @@ function wppSaveTrustedApprovals() {
 function wppIsMasterOnline(session) {
     const data = session || wppSessionData, master = data?.master;
     if (!master || master.status !== 'online') return false;
-    const presence = data?.presence?.master?.[master.deviceId];
+    const presence = data?.presence?.master?.[master.sessionId || master.deviceId];
     if (presence && presence.online === false) return false;
     const lastSeen = Number(presence?.lastSeen || master.lastSeen || master.startedAt || 0);
     return lastSeen > 0 && (wppNow() - lastSeen) < 70000;
@@ -217,10 +217,11 @@ function wppHandleRemoteSessionUpdate() {
     const master = wppSessionData?.master;
     wppRemoteMasterName = master?.deviceName || '';
     if (!wppSessionData || wppSessionData.ownerUid !== currentUser?.uid || !wppIsMasterOnline()) {
-        if (master?.status === 'online' && wppSessionData?.presence?.master?.[master.deviceId]?.online === false) {
+        if (master?.status === 'online' && wppSessionData?.presence?.master?.[master.sessionId || master.deviceId]?.online === false) {
             const expectedDeviceId = master.deviceId;
+            const expectedSessionId = master.sessionId || master.deviceId;
             wppSessionRef.child('master').transaction(existing => {
-                if (!existing || existing.deviceId !== expectedDeviceId || existing.status !== 'online') return;
+                if (!existing || existing.deviceId !== expectedDeviceId || (existing.sessionId || existing.deviceId) !== expectedSessionId || existing.status !== 'online') return;
                 return Object.assign({}, existing, { status: 'offline', lastSeen: wppNow() });
             }, undefined, false).catch(() => {});
         }
@@ -396,7 +397,7 @@ function wppDetachMasterCommandListener() {
 }
 function wppStartMasterHeartbeat() {
     if (wppMasterHeartbeatTimer || !wppSessionRef || !wppIsMaster) return;
-    const presence = wppSessionRef.child('presence/master/' + remoteDeviceId);
+    const presence = wppSessionRef.child('presence/master/' + WPP_MASTER_TAB_ID);
     presence.onDisconnect().set({ online: false, lastSeen: firebase.database.ServerValue.TIMESTAMP });
     const heartbeat = () => {
         if (!wppIsMaster || !wppSessionRef) return;
@@ -446,7 +447,7 @@ async function wppStartMasterSession() {
             if (existing && existing.status === 'online' && existing.deviceId !== remoteDeviceId && !takeover) {
                 if (wppNow() - Number(existing.lastSeen || existing.startedAt || 0) < 70000) return;
             }
-            return { deviceId: remoteDeviceId, deviceName: wppDeviceName(), uid: currentUser.uid, status: 'online', startedAt, lastSeen: startedAt };
+            return { deviceId: remoteDeviceId, sessionId: WPP_MASTER_TAB_ID, deviceName: wppDeviceName(), uid: currentUser.uid, status: 'online', startedAt, lastSeen: startedAt };
         }, undefined, false);
         if (!result.committed) throw new Error('Master lain masih aktif. Pastikan komputer tersebut sudah offline atau gunakan Ambil Alih.');
         wppIsMaster = true; wppMultiDeviceRole = 'master'; wppLoadTrustedApprovals();
@@ -462,7 +463,7 @@ async function wppStartMasterSession() {
 }
 async function wppStopMasterSession() {
     if (!wppIsMaster || !wppSessionRef) return;
-    const masterRef = wppSessionRef.child('master'), presence = wppSessionRef.child('presence/master/' + remoteDeviceId);
+    const masterRef = wppSessionRef.child('master'), presence = wppSessionRef.child('presence/master/' + WPP_MASTER_TAB_ID);
     try {
         await masterRef.transaction(existing => {
             if (!existing || existing.deviceId !== remoteDeviceId) return;
