@@ -238,8 +238,12 @@ function wppUpdateUi() {
             });
         }
         const mediaPanel = document.getElementById('panel-media');
+        const backgroundAllowed = approved && wppRemotePermissions.background === true;
         if (mediaPanel) {
             mediaPanel.querySelectorAll('input[type="file"]').forEach(control => { control.disabled = true; });
+            mediaPanel.querySelectorAll('button[onclick^="applyBg"]').forEach(control => { control.disabled = !backgroundAllowed; });
+            const customBackground = document.getElementById('custom-bg-url');
+            if (customBackground) customBackground.disabled = !backgroundAllowed;
             const clearButton = mediaPanel.querySelector('button[onclick="clearMediaGallery()"]');
             if (clearButton) clearButton.classList.add('hidden');
         }
@@ -250,7 +254,7 @@ function wppUpdateUi() {
             lagu: slideAllowed,
             khotbah: slideAllowed,
             warta: false,
-            playlist: slideAllowed,
+            playlist: false,
             media: approved && (wppRemotePermissions.background === true || wppRemotePermissions.mediaAudio === true),
             motion: approved && wppRemotePermissions.systemSettings === true,
             remote: false,
