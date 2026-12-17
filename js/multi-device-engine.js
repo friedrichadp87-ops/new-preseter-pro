@@ -38,8 +38,26 @@ function wppBase64ToBytes(value) {
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     return bytes;
 }
+function wppSanitizeJson(value, depth = 0) {
+    if (depth > 12) throw new Error('Payload Remote terlalu dalam.');
+    if (value === undefined || value === null) return null;
+    if (typeof value === 'string' || typeof value === 'boolean') return value;
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    if (Array.isArray(value)) return value.map(item => wppSanitizeJson(item, depth + 1));
+    if (typeof value === 'object') {
+        const clean = {};
+        Object.keys(value).forEach(key => {
+            const item = value[key];
+            if (item === undefined || typeof item === 'function') return;
+            clean[key] = wppSanitizeJson(item, depth + 1);
+        });
+        return clean;
+    }
+    return null;
+}
 function wppCanonicalJson(value) {
-    if (value === null || typeof value !== 'object') return JSON.stringify(value);
+    if (value === undefined || value === null) return 'null';
+    if (typeof value !== 'object') return JSON.stringify(value);
     if (Array.isArray(value)) return '[' + value.map(wppCanonicalJson).join(',') + ']';
     return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + wppCanonicalJson(value[key])).join(',') + '}';
 }
@@ -329,7 +347,7 @@ async function sendWppRemoteCommand(action, payload = {}) {
     try {
         const commandData = {
             action: String(action).toUpperCase(),
-            payload: payload && typeof payload === 'object' ? payload : {},
+            payload: wppSanitizeJson(payload && typeof payload === 'object' ? payload : {}),
             senderId: remoteDeviceId,
             senderUid: currentUser.uid,
             createdAt: wppNow()
@@ -627,6 +645,26 @@ function wppStopMasterHeartbeat() {
     wppMasterHeartbeatTimer = null;
 }
 
+
+async function wppReconcileTrustedDevices(sessionData) {
+    if (!wppIsMaster || !wppSessionRef) return;
+    const devices = sessionData?.devices || {};
+    for (const [deviceId, device] of Object.entries(devices)) {
+        if (!device || device.status !== 'approved') continue;
+        const trusted = wppTrustedApprovals[deviceId];
+        const trustedHere = Boolean(
+            trusted && trusted.status === 'approved' &&
+            trusted.uid === device.uid &&
+            trusted.publicKey && trusted.publicKey === device.publicKey
+        );
+        if (!trustedHere) {
+            await wppSessionRef.child('devices/' + deviceId).update({
+                status: 'pending',
+                reapprovalRequired: true
+            }).catch(error => console.warn('Perangkat lama menunggu persetujuan ulang.', deviceId, error));
+        }
+    }
+}
 async function wppStartMasterSession() {
     // Satu klik dari Operator memberi browser aktivasi interaksi media untuk sesi ini.
     try {
@@ -665,6 +703,9 @@ async function wppStartMasterSession() {
         }, undefined, false);
         if (!result.committed) throw new Error('Master lain masih aktif. Pastikan komputer tersebut sudah offline atau gunakan Ambil Alih.');
         wppIsMaster = true; wppMultiDeviceRole = 'master'; wppLoadTrustedApprovals();
+        const latestSessionSnapshot = await ref.once('value');
+        wppSessionData = latestSessionSnapshot.val() || current;
+        await wppReconcileTrustedDevices(wppSessionData);
         await ref.child('liveState').set({ mode: currentMode || '', songId: activeSongTitle || '', slideIndex: Number.isInteger(activeSlideIndex) ? activeSlideIndex : -1, totalSlides: activeSlides?.length || 0, cameraOn: Boolean(isCameraLive), backgroundId: '', bibleRef: '', pdfName: '', pdfPage: 1, audioPlaying: false, updatedAt: startedAt });
         await ref.child('masterCatalog').set({ backgrounds: [], pdfs: [], cameras: [], videos: [] });
         await wppStartMasterHeartbeat(); wppAttachMasterCommandListener(); await wppPublishMasterCatalog(); await wppPublishLiveState();
