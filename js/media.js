@@ -68,6 +68,11 @@ function toggleLiveCamera() {
 }
 
 async function turnOnCamera() {
+    // Multi-Device Remote tidak pernah meminta getUserMedia pada perangkat pengendali.
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        await sendWppRemoteCommand('CAMERA_ON', {});
+        return false;
+    }
     // Pengaman tambahan: perangkat non-Master tidak boleh pernah meminta kamera lokal.
     if (hasRemoteMasterOnAnotherDevice()) {
         sendCloudRemoteCommand('camera');
@@ -129,6 +134,11 @@ async function turnOnCamera() {
 }
 
 function turnOffCamera() {
+    // Kamera remote selalu dikendalikan pada PC Master, bukan kamera lokal.
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        sendWppRemoteCommand('CAMERA_OFF', {});
+        return;
+    }
     if (!isCameraLive && !cameraStream) {
         updateCameraButtonUI();
         return;
