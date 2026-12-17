@@ -19,7 +19,7 @@
           "devices": {
             "$deviceId": {
               ".write": "auth != null && root.child('wpp_sessions').child($churchId).child('activeSession').child('ownerUid').val() === auth.uid && (!newData.exists() || newData.child('uid').val() === auth.uid)",
-              ".validate": "!newData.exists() || (newData.hasChildren(['uid','name','role','status','lastSeen','permissions','publicKey']) && newData.child('uid').val() === auth.uid && newData.child('name').isString() && newData.child('role').val() in ['remote_operator','musician'] && newData.child('status').val() in ['pending','approved','revoked'] && newData.child('lastSeen').isNumber() && newData.child('publicKey').isString() && newData.child('publicKey').val().length > 20 && newData.child('permissions').hasChildren(['slides','bible','background','camera','pdf','mediaAudio','systemSettings']))",
+              ".validate": "!newData.exists() || (newData.hasChildren(['uid','name','role','status','lastSeen','permissions']) && newData.child('uid').val() === auth.uid && newData.child('name').isString() && newData.child('role').val() in ['remote_operator','musician'] && newData.child('status').val() in ['pending','approved','revoked'] && newData.child('lastSeen').isNumber() && (!newData.child('publicKey').exists() || (newData.child('publicKey').isString() && newData.child('publicKey').val().length > 20)) && newData.child('permissions').hasChildren(['slides','bible','background','camera','pdf','mediaAudio','systemSettings']))",
               "permissions": {
                 ".validate": "newData.hasChildren(['slides','bible','background','camera','pdf','mediaAudio','systemSettings'])",
                 "slides": {
