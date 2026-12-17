@@ -805,7 +805,9 @@ function wppDetachMasterCommandListener() {
 function wppStartMasterHeartbeat() {
     if (wppMasterHeartbeatTimer || !wppSessionRef || !wppIsMaster) return;
     const presence = wppSessionRef.child('presence/master/' + WPP_MASTER_TAB_ID);
-    presence.onDisconnect().set({ online: false, lastSeen: firebase.database.ServerValue.TIMESTAMP });
+    presence.onDisconnect()
+        .set({ online: false, lastSeen: firebase.database.ServerValue.TIMESTAMP })
+        .catch(error => console.warn('onDisconnect Master gagal didaftarkan.', error));
     const heartbeat = () => {
         if (!wppIsMaster || !wppSessionRef) return;
         Promise.all([
@@ -813,7 +815,11 @@ function wppStartMasterHeartbeat() {
             wppSessionRef.child('master/lastSeen').set(firebase.database.ServerValue.TIMESTAMP)
         ]).catch(error => console.warn('Heartbeat Master gagal.', error));
     };
-    heartbeat(); wppMasterHeartbeatTimer = setInterval(heartbeat, 20000);
+    // Pasang guard/timer SEBELUM write pertama. RTDB memancarkan snapshot lokal
+    // segera setelah set(), sehingga callback sesi dapat berjalan lagi pada call stack
+    // yang sama. Timer yang sudah terisi mencegah heartbeat memanggil dirinya rekursif.
+    wppMasterHeartbeatTimer = setInterval(heartbeat, 20000);
+    heartbeat();
 }
 function wppStopMasterHeartbeat() {
     if (wppMasterHeartbeatTimer) clearInterval(wppMasterHeartbeatTimer);
