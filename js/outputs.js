@@ -2074,6 +2074,8 @@ window.addEventListener('keydown', (e) => {
         toggleAction('black');
     } else if (e.key.toLowerCase() === 'l') {
         toggleAction('logo');
+    } else if (e.key.toLowerCase() === 'k' && typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        toggleLiveCamera();
     }
 });
 
