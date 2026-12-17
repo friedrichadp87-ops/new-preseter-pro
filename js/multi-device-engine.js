@@ -1,0 +1,639 @@
+/* WebPresenter Pro — Multi-Device Engine. Isolated RTDB namespace; classic script. */
+const WPP_SESSION_ROOT = 'wpp_sessions';
+const WPP_APPROVALS_KEY_PREFIX = 'wppApprovedDevicesV1';
+const WPP_PERMISSION_KEYS = ['slides', 'bible', 'background', 'camera', 'pdf', 'mediaAudio', 'systemSettings'];
+const WPP_PERMISSION_LABELS = {
+    slides: 'Navigasi slide dan lirik', bible: 'Mengakses Alkitab', background: 'Mengendalikan background',
+    camera: 'Mengendalikan kamera Master', pdf: 'Mengakses materi PDF',
+    mediaAudio: 'Mengendalikan audio dan video', systemSettings: 'Mengubah pengaturan sistem'
+};
+const WPP_ACTION_PERMISSION = {
+    NEXT_SLIDE: 'slides', PREV_SLIDE: 'slides', SELECT_SLIDE: 'slides', SELECT_SERMON_SLIDE: 'slides', TOGGLE_ACTION: 'slides',
+    OPEN_BIBLE: 'bible', SHOW_BIBLE_VERSE: 'bible', OPEN_BACKGROUND: 'background', SELECT_BACKGROUND: 'background',
+    CAMERA_ON: 'camera', CAMERA_OFF: 'camera', OPEN_PDF: 'pdf', PDF_NEXT_PAGE: 'pdf', PDF_PREV_PAGE: 'pdf',
+    SWITCH_VIDEO_SOURCE: 'mediaAudio', AUDIO_TOGGLE: 'mediaAudio', OPEN_SYSTEM_SETTINGS: 'systemSettings'
+};
+let wppSessionRef = null, wppSessionCallback = null, wppSessionData = null;
+let wppCommandRef = null, wppCommandCallback = null, wppMasterHeartbeatTimer = null, wppRemoteHeartbeatTimer = null;
+let wppDevicePresenceRef = null, wppServerTimeOffset = 0, wppMultiDeviceRole = '', wppIsMaster = false;
+let wppRemoteStatus = 'offline', wppRemotePermissions = {}, wppRemoteMasterName = '', wppRemoteDeviceRecord = null;
+let wppMasterCommandQueue = Promise.resolve(), wppTrustedApprovals = {};
+let wppCatalogCache = { backgrounds: [], pdfs: [], cameras: [], videos: [] }, wppLiveStateCache = null, wppMultiDeviceStarted = false;
+
+function wppIsMultiRemoteMode() { return new URLSearchParams(window.location.search).get('multiRemote') === '1'; }
+function isWppRemoteDevice() { return wppIsMultiRemoteMode() && wppMultiDeviceRole === 'remote_operator'; }
+function wppGetSessionRef() {
+    if (!firebaseActive || !currentUser || !activeGerejaId) return null;
+    return firebase.database().ref(WPP_SESSION_ROOT + '/' + activeGerejaId + '/activeSession');
+}
+function wppNow() { return Date.now() + Number(wppServerTimeOffset || 0); }
+function wppDeviceName() {
+    const platform = navigator.userAgentData?.platform || navigator.platform || 'Perangkat';
+    return platform + (/android|iphone|ipad|mobile/i.test(navigator.userAgent || '') ? ' · Mobile' : ' · Desktop');
+}
+function wppDefaultPermissions() {
+    return { slides: true, bible: true, background: true, camera: true, pdf: true, mediaAudio: true, systemSettings: false };
+}
+function wppGetApprovalStorageKey() { return WPP_APPROVALS_KEY_PREFIX + ':' + activeGerejaId + ':' + (currentUser?.uid || 'anonymous'); }
+function wppLoadTrustedApprovals() {
+    try { wppTrustedApprovals = JSON.parse(localStorage.getItem(wppGetApprovalStorageKey()) || '{}') || {}; }
+    catch (_) { wppTrustedApprovals = {}; }
+}
+function wppSaveTrustedApprovals() {
+    try { localStorage.setItem(wppGetApprovalStorageKey(), JSON.stringify(wppTrustedApprovals)); }
+    catch (error) { console.warn('Daftar izin perangkat tidak tersimpan di Master.', error); }
+}
+function wppIsMasterOnline(session) {
+    const data = session || wppSessionData, master = data?.master;
+    if (!master || master.status !== 'online') return false;
+    const presence = data?.presence?.master?.[master.deviceId];
+    if (presence && presence.online === false) return false;
+    const lastSeen = Number(presence?.lastSeen || master.lastSeen || master.startedAt || 0);
+    return lastSeen > 0 && (wppNow() - lastSeen) < 70000;
+}
+function wppSetText(id, value) {
+    const element = document.getElementById(id);
+    if (element) element.textContent = String(value ?? '');
+}
+
+function wppUpdateUi() {
+    const panel = document.getElementById('wpp-master-control-area');
+    const button = document.getElementById('wpp-master-toggle-button');
+    const badge = document.getElementById('wpp-master-badge');
+    const status = document.getElementById('wpp-master-status');
+    const banner = document.getElementById('wpp-remote-banner');
+    const title = document.getElementById('wpp-remote-banner-title');
+    const detail = document.getElementById('wpp-remote-banner-detail');
+    if (panel) panel.classList.toggle('hidden', isWppRemoteDevice());
+    if (wppIsMaster && wppIsMasterOnline()) {
+        if (badge) { badge.textContent = 'MASTER AKTIF'; badge.className = 'px-2 py-1 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800'; }
+        if (status) status.textContent = 'Komputer ini menjadi Master dan menerima perintah dari perangkat yang telah disetujui.';
+        if (button) { button.textContent = 'Akhiri Sesi Master'; button.className = 'w-full rounded-lg bg-rose-700 hover:bg-rose-600 text-white font-semibold py-2.5 transition'; }
+    } else {
+        const online = wppIsMasterOnline();
+        if (badge) {
+            badge.textContent = online ? 'MASTER PERANGKAT LAIN' : 'MASTER OFFLINE';
+            badge.className = online ? 'px-2 py-1 rounded-full text-[10px] font-bold bg-sky-950 text-sky-300 border border-sky-800' : 'px-2 py-1 rounded-full text-[10px] font-bold bg-gray-900 text-gray-400 border border-gray-700';
+        }
+        if (status) status.textContent = online ? 'Master aktif: ' + (wppSessionData.master.deviceName || 'PC Operator') : 'Belum ada Master aktif. Mulai sesi dari komputer yang akan menjadi pusat kendali.';
+        if (button) { button.textContent = 'Mulai Sesi Master'; button.className = 'w-full rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 transition'; }
+    }
+    if (banner && isWppRemoteDevice()) {
+        banner.classList.remove('hidden');
+        if (wppRemoteStatus === 'approved') {
+            title.textContent = 'Remote Operator · Terhubung'; detail.textContent = (wppRemoteMasterName || 'PC Master') + ' · Status Live tersinkronisasi';
+            banner.className = 'fixed z-[130] top-2 left-1/2 -translate-x-1/2 max-w-[min(94vw,620px)] w-max rounded-xl border border-emerald-800 bg-emerald-950/95 px-3 py-2 shadow-xl text-emerald-100';
+        } else if (wppRemoteStatus === 'pending') {
+            title.textContent = 'Remote Operator · Menunggu persetujuan'; detail.textContent = (wppRemoteMasterName || 'PC Master') + ' perlu menyetujui perangkat ini.';
+            banner.className = 'fixed z-[130] top-2 left-1/2 -translate-x-1/2 max-w-[min(94vw,620px)] w-max rounded-xl border border-amber-800 bg-amber-950/95 px-3 py-2 shadow-xl text-amber-100';
+        } else if (wppRemoteStatus === 'revoked') {
+            title.textContent = 'Remote Operator · Akses dicabut'; detail.textContent = 'Minta operator Master mengizinkan kembali perangkat ini.';
+            banner.className = 'fixed z-[130] top-2 left-1/2 -translate-x-1/2 max-w-[min(94vw,620px)] w-max rounded-xl border border-rose-800 bg-rose-950/95 px-3 py-2 shadow-xl text-rose-100';
+        } else {
+            title.textContent = 'Remote Operator · Master Offline'; detail.textContent = 'Menunggu PC Master mengaktifkan sesi.';
+            banner.className = 'fixed z-[130] top-2 left-1/2 -translate-x-1/2 max-w-[min(94vw,620px)] w-max rounded-xl border border-gray-700 bg-gray-900/95 px-3 py-2 shadow-xl text-gray-100';
+        }
+    } else if (banner) banner.classList.add('hidden');
+    wppRenderDeviceList();
+    if (isWppRemoteDevice() && typeof updateCameraButtonUI === 'function') updateCameraButtonUI();
+    if (isWppRemoteDevice() && typeof renderMediaGallery === 'function') renderMediaGallery();
+}
+
+function wppRenderDeviceList() {
+    const container = document.getElementById('wpp-device-list');
+    if (!container || isWppRemoteDevice() || !wppIsMaster) return;
+    container.replaceChildren();
+    const entries = Object.entries(wppSessionData?.devices || {});
+    if (!entries.length) {
+        const empty = document.createElement('p'); empty.className = 'text-[11px] text-gray-500 py-3 text-center';
+        empty.textContent = 'Belum ada perangkat yang meminta koneksi.'; container.appendChild(empty); return;
+    }
+    entries.forEach(([deviceId, device]) => {
+        const row = document.createElement('div'); row.className = 'rounded-xl border border-gray-800 bg-gray-950/70 p-3 space-y-2';
+        const top = document.createElement('div'); top.className = 'flex items-start justify-between gap-2';
+        const name = document.createElement('div'); name.className = 'text-xs font-semibold text-white'; name.textContent = device.name || 'Perangkat Remote';
+        const meta = document.createElement('div'); meta.className = 'text-[9px] text-gray-500 break-all'; meta.textContent = (device.role || 'remote_operator') + ' · ' + deviceId;
+        const info = document.createElement('div'); info.className = 'min-w-0'; info.append(name, meta);
+        const badge = document.createElement('span'); badge.className = 'shrink-0 text-[9px] rounded-full px-2 py-1 border border-gray-700 text-gray-300';
+        badge.textContent = device.status || 'pending'; top.append(info, badge); row.appendChild(top);
+        if (device.status === 'pending') {
+            const actions = document.createElement('div'); actions.className = 'grid grid-cols-2 gap-2';
+            const approve = document.createElement('button'); approve.type = 'button'; approve.className = 'rounded-lg bg-emerald-700 text-white text-[11px] font-semibold py-2'; approve.textContent = 'Setujui';
+            approve.addEventListener('click', () => approveWppRemoteDevice(deviceId));
+            const reject = document.createElement('button'); reject.type = 'button'; reject.className = 'rounded-lg bg-gray-800 border border-gray-700 text-gray-300 text-[11px] font-semibold py-2'; reject.textContent = 'Tolak';
+            reject.addEventListener('click', () => revokeWppRemoteDevice(deviceId)); actions.append(approve, reject); row.appendChild(actions);
+        } else if (device.status === 'approved') {
+            const trusted = wppTrustedApprovals[deviceId], permissions = trusted?.permissions || device.permissions || {};
+            const wrap = document.createElement('div'); wrap.className = 'grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2 border-t border-gray-800 pt-2';
+            WPP_PERMISSION_KEYS.forEach(key => {
+                const label = document.createElement('label'); label.className = 'flex items-center justify-between gap-2 text-[10px] text-gray-400';
+                const text = document.createElement('span'); text.textContent = WPP_PERMISSION_LABELS[key];
+                const input = document.createElement('input'); input.type = 'checkbox'; input.checked = permissions[key] === true; input.className = 'accent-emerald-500';
+                input.addEventListener('change', () => updateWppRemotePermissions(deviceId, Object.assign({}, permissions, { [key]: input.checked })));
+                label.append(text, input); wrap.appendChild(label);
+            });
+            row.appendChild(wrap);
+            const revoke = document.createElement('button'); revoke.type = 'button'; revoke.className = 'w-full rounded-lg bg-gray-900 border border-gray-800 text-rose-300 text-[10px] font-semibold py-2'; revoke.textContent = 'Cabut Akses';
+            revoke.addEventListener('click', () => revokeWppRemoteDevice(deviceId)); row.appendChild(revoke);
+        }
+        container.appendChild(row);
+    });
+}
+
+function wppActionPermission(action) { return WPP_ACTION_PERMISSION[String(action || '').toUpperCase()] || ''; }
+function wppCanRemotePerform(action) {
+    if (!isWppRemoteDevice()) return false;
+    if (wppRemoteStatus !== 'approved') {
+        showToast('Remote Belum Diizinkan', wppRemoteStatus === 'pending' ? 'Tunggu operator Master menyetujui perangkat ini.' : 'Perangkat belum terhubung atau akses telah dicabut.', 'warning');
+        return false;
+    }
+    const permission = wppActionPermission(action);
+    if (!permission || wppRemotePermissions[permission] !== true) {
+        showToast('Izin Remote Tidak Aktif', 'Operator Master belum mengaktifkan izin untuk tindakan ini.', 'warning'); return false;
+    }
+    return true;
+}
+async function sendWppRemoteCommand(action, payload = {}) {
+    if (!wppCanRemotePerform(action)) return false;
+    if (!wppSessionRef || !wppIsMasterOnline()) {
+        wppRemoteStatus = 'offline'; wppUpdateUi(); showToast('Master Offline', 'Koneksi ke komputer Master terputus.', 'warning'); return false;
+    }
+    const ref = wppSessionRef.child('commands').push();
+    try {
+        await ref.set({ action: String(action).toUpperCase(), payload: payload && typeof payload === 'object' ? payload : {}, senderId: remoteDeviceId, senderUid: currentUser.uid, createdAt: firebase.database.ServerValue.TIMESTAMP });
+        await wppSessionRef.child('devices/' + remoteDeviceId + '/lastSeen').set(firebase.database.ServerValue.TIMESTAMP);
+        return true;
+    } catch (error) { showToast('Remote Error', error.message || 'Perintah tidak dapat dikirim.', 'error'); return false; }
+}
+function wppRemoteSelectBackground(id) { return sendWppRemoteCommand('SELECT_BACKGROUND', { backgroundId: String(id || '') }); }
+function wppSendBackgroundSelection(type, value) {
+    if (!isWppRemoteDevice()) return false;
+    const match = (wppCatalogCache.backgrounds || []).find(item => item.type === type && (item.value === value || item.id === value));
+    if (match) return wppRemoteSelectBackground(match.id);
+    if (['color', 'gradient'].includes(type) && typeof value === 'string' && value.length <= 180) return sendWppRemoteCommand('SELECT_BACKGROUND', { type, value });
+    if (type === 'image' && typeof value === 'string' && /^https?:\/\//i.test(value) && value.length <= 2048) return sendWppRemoteCommand('SELECT_BACKGROUND', { type, value });
+    showToast('Background Tidak Tersedia', 'Pilih background dari katalog PC Master. File lokal perangkat Remote tidak dikirim ke Master.', 'warning'); return false;
+}
+
+function wppStartSessionListener() {
+    if (!wppSessionRef || wppSessionCallback) return;
+    wppSessionCallback = snapshot => {
+        wppSessionData = snapshot.val() || null;
+        if (isWppRemoteDevice()) wppHandleRemoteSessionUpdate();
+        else {
+            const master = wppSessionData?.master;
+            wppIsMaster = Boolean(master && master.deviceId === remoteDeviceId && master.status === 'online');
+            if (wppIsMaster) {
+                wppAttachMasterCommandListener(); wppStartMasterHeartbeat();
+                wppPublishMasterCatalog(); wppPublishLiveState();
+            } else { wppStopMasterHeartbeat(); wppDetachMasterCommandListener(); }
+        }
+        wppUpdateUi();
+    };
+    wppSessionRef.on('value', wppSessionCallback, error => { console.error('Listener sesi Multi-Device gagal.', error); showToast('Multi-Device Error', error.message, 'error'); });
+}
+function wppHandleRemoteSessionUpdate() {
+    const master = wppSessionData?.master;
+    wppRemoteMasterName = master?.deviceName || '';
+    if (!wppSessionData || wppSessionData.ownerUid !== currentUser?.uid || !wppIsMasterOnline()) {
+        wppRemoteStatus = 'offline'; wppRemoteDeviceRecord = null; wppRemotePermissions = {}; return;
+    }
+    if (master.deviceId === remoteDeviceId) { wppRemoteStatus = 'offline'; return; }
+    const existing = wppSessionData.devices?.[remoteDeviceId] || null;
+    if (existing?.status === 'revoked') { wppRemoteStatus = 'revoked'; wppRemoteDeviceRecord = existing; wppRemotePermissions = {}; return; }
+    if (!existing) { wppRemoteStatus = 'pending'; wppRegisterRemoteDevice().catch(error => console.warn('Pairing Remote gagal.', error)); return; }
+    wppRemoteDeviceRecord = existing; wppRemoteStatus = existing.status || 'pending';
+    wppRemotePermissions = existing.status === 'approved' ? (existing.permissions || {}) : {};
+    wppLiveStateCache = wppSessionData.liveState || null; wppCatalogCache = wppSessionData.masterCatalog || { backgrounds: [], pdfs: [], cameras: [], videos: [] };
+    if (existing.status === 'approved') wppStartRemoteHeartbeat(); else wppStopRemoteHeartbeat();
+}
+async function wppRegisterRemoteDevice() {
+    if (!isWppRemoteDevice() || !wppSessionRef || !wppIsMasterOnline()) return;
+    const existing = wppSessionData?.devices?.[remoteDeviceId]; if (existing?.status === 'revoked') return;
+    await wppSessionRef.child('devices/' + remoteDeviceId).set({
+        uid: currentUser.uid, name: wppDeviceName(), role: 'remote_operator',
+        status: existing?.status === 'approved' ? 'approved' : 'pending',
+        lastSeen: firebase.database.ServerValue.TIMESTAMP, permissions: existing?.permissions || wppDefaultPermissions()
+    });
+    wppRemoteStatus = existing?.status === 'approved' ? 'approved' : 'pending';
+    wppRemotePermissions = existing?.permissions || {}; wppUpdateUi();
+}
+function wppStartRemoteHeartbeat() {
+    if (wppRemoteHeartbeatTimer || !wppSessionRef || !isWppRemoteDevice()) return;
+    wppDevicePresenceRef = wppSessionRef.child('presence/devices/' + remoteDeviceId);
+    wppDevicePresenceRef.onDisconnect().set({ online: false, lastSeen: firebase.database.ServerValue.TIMESTAMP });
+    const heartbeat = () => {
+        if (!wppSessionRef || wppRemoteStatus !== 'approved') return;
+        Promise.all([
+            wppSessionRef.child('devices/' + remoteDeviceId + '/lastSeen').set(firebase.database.ServerValue.TIMESTAMP),
+            wppDevicePresenceRef.set({ online: true, lastSeen: firebase.database.ServerValue.TIMESTAMP })
+        ]).catch(error => console.warn('Presence Remote gagal diperbarui.', error));
+    };
+    heartbeat(); wppRemoteHeartbeatTimer = setInterval(heartbeat, 20000);
+}
+function wppStopRemoteHeartbeat() {
+    if (wppRemoteHeartbeatTimer) clearInterval(wppRemoteHeartbeatTimer);
+    wppRemoteHeartbeatTimer = null;
+    if (wppDevicePresenceRef) { wppDevicePresenceRef.onDisconnect().cancel().catch(() => {}); wppDevicePresenceRef = null; }
+}
+
+async function approveWppRemoteDevice(deviceId) {
+    if (!wppIsMaster || !wppSessionRef) return;
+    const device = wppSessionData?.devices?.[deviceId]; if (!device || device.status !== 'pending' || device.uid !== currentUser?.uid) return;
+    const permissions = wppDefaultPermissions();
+    wppTrustedApprovals[deviceId] = { status: 'approved', uid: device.uid, name: device.name || 'Perangkat Remote', permissions, approvedAt: wppNow() };
+    wppSaveTrustedApprovals();
+    try {
+        await wppSessionRef.child('devices/' + deviceId).update({ status: 'approved', permissions, approvedAt: firebase.database.ServerValue.TIMESTAMP });
+        showToast('Remote Disetujui', (device.name || 'Perangkat') + ' sekarang dapat menggunakan izin yang diaktifkan.', 'success');
+    } catch (error) { delete wppTrustedApprovals[deviceId]; wppSaveTrustedApprovals(); showToast('Persetujuan Gagal', error.message, 'error'); }
+    wppUpdateUi();
+}
+async function updateWppRemotePermissions(deviceId, permissions) {
+    if (!wppIsMaster || !wppSessionRef || !wppTrustedApprovals[deviceId]) return;
+    const safe = {}; WPP_PERMISSION_KEYS.forEach(key => safe[key] = permissions[key] === true);
+    wppTrustedApprovals[deviceId] = Object.assign({}, wppTrustedApprovals[deviceId], { permissions: safe }); wppSaveTrustedApprovals();
+    try { await wppSessionRef.child('devices/' + deviceId + '/permissions').set(safe); }
+    catch (error) { showToast('Izin Gagal Diperbarui', error.message, 'error'); }
+}
+async function revokeWppRemoteDevice(deviceId) {
+    if (!wppIsMaster || !wppSessionRef) return;
+    delete wppTrustedApprovals[deviceId]; wppSaveTrustedApprovals();
+    try {
+        await wppSessionRef.child('devices/' + deviceId).update({ status: 'revoked', revokedAt: firebase.database.ServerValue.TIMESTAMP });
+        showToast('Akses Dicabut', 'Perangkat tidak dapat mengirim perintah lagi.', 'success');
+    } catch (error) { showToast('Gagal Mencabut Akses', error.message, 'error'); }
+    wppUpdateUi();
+}
+
+function wppAttachMasterCommandListener() {
+    if (!wppSessionRef || wppCommandRef || !wppIsMaster) return;
+    wppCommandRef = wppSessionRef.child('commands');
+    wppCommandCallback = snapshot => {
+        const id = snapshot.key, command = snapshot.val();
+        wppMasterCommandQueue = wppMasterCommandQueue.then(() => wppProcessMasterCommand(id, command)).catch(error => console.error('Antrean perintah Master gagal.', error));
+    };
+    wppCommandRef.on('child_added', wppCommandCallback, error => showToast('Remote Error', error.message, 'error'));
+}
+async function wppProcessMasterCommand(id, command) {
+    if (!id || !command || !wppIsMaster || !wppSessionRef) return;
+    const startedAt = Number(wppSessionData?.master?.startedAt || 0), createdAt = Number(command.createdAt || 0);
+    const senderId = String(command.senderId || ''), action = String(command.action || '').toUpperCase(), permission = wppActionPermission(action);
+    if (!createdAt || createdAt < startedAt) { await wppSessionRef.child('commands/' + id).remove(); return; }
+    const device = wppSessionData?.devices?.[senderId], trusted = wppTrustedApprovals[senderId];
+    const approved = Boolean(device && device.status === 'approved' && device.uid === command.senderUid && command.senderUid === currentUser?.uid && trusted?.status === 'approved' && trusted.uid === command.senderUid);
+    const permitted = Boolean(approved && permission && device.permissions?.[permission] === true && trusted.permissions?.[permission] === true);
+    if (!permitted) { await wppSessionRef.child('commands/' + id).remove(); console.warn('Perintah ditolak oleh validasi Master.', senderId, action); return; }
+    try { await wppExecuteMasterAction(action, command.payload || {}); }
+    catch (error) { console.error('Perintah ' + action + ' gagal di PC Master.', error); showToast('Perintah Remote Gagal', error.message || action, 'error'); }
+    finally { await wppSessionRef.child('commands/' + id).remove(); }
+}
+async function wppExecuteMasterAction(action, payload) {
+    switch (action) {
+        case 'NEXT_SLIDE': return navigateSlide('down');
+        case 'PREV_SLIDE': return navigateSlide('up');
+        case 'SELECT_SLIDE': return selectSlide(Number(payload.index));
+        case 'SELECT_SERMON_SLIDE': return selectSermonSlide(Number(payload.index));
+        case 'TOGGLE_ACTION':
+            if (!['clear', 'black', 'logo'].includes(payload.target)) throw new Error('Aksi tampilan tidak valid.');
+            return toggleAction(payload.target);
+        case 'CAMERA_ON': {
+            let state = 'unknown';
+            try { if (navigator.permissions?.query) state = (await navigator.permissions.query({ name: 'camera' })).state; } catch (_) {}
+            if (state === 'denied') { showToast('Izin Kamera Master Ditolak', 'Izinkan kamera situs WebPresenter Pro melalui pengaturan situs pada PC Master.', 'warning'); return; }
+            const started = await turnOnCamera();
+            if (!started) showToast('Kamera Master Belum Aktif', 'Periksa izin kamera browser dan perangkat kamera pada komputer Master.', 'warning');
+            return started;
+        }
+        case 'CAMERA_OFF': return turnOffCamera();
+        case 'SELECT_BACKGROUND': {
+            if (payload.backgroundId) {
+                const item = (mediaGalleryArray || []).find(entry => 'library:' + entry.id === payload.backgroundId);
+                if (!item) throw new Error('Background tidak ditemukan di galeri PC Master.');
+                return applyBg(item.type, item.data);
+            }
+            if (['color', 'gradient'].includes(payload.type) && typeof payload.value === 'string' && payload.value.length <= 180) return applyBg(payload.type, payload.value);
+            if (payload.type === 'image' && /^https?:\/\//i.test(String(payload.value || ''))) return applyBg('image', payload.value);
+            throw new Error('Pilihan background tidak valid.');
+        }
+        case 'SWITCH_VIDEO_SOURCE': {
+            const item = (mediaGalleryArray || []).find(entry => 'library:' + entry.id === payload.videoId && entry.type === 'video');
+            if (!item) throw new Error('Video tidak ditemukan di galeri PC Master.');
+            return applyBg('video', item.data);
+        }
+        case 'OPEN_BIBLE': return switchTab('alkitab');
+        case 'SHOW_BIBLE_VERSE':
+            if (!payload || typeof payload.kitab !== 'string' || !payload.kitab || !Number.isFinite(Number(payload.pasal))) throw new Error('Referensi ayat tidak valid.');
+            return loadVerseToQueue(payload);
+        case 'OPEN_BACKGROUND': return switchTab('media');
+        case 'OPEN_SYSTEM_SETTINGS': return switchTab('pengaturan');
+        case 'OPEN_PDF': case 'PDF_NEXT_PAGE': case 'PDF_PREV_PAGE':
+            throw new Error('PDF masih berada di ruang WL/Pengkhotbah lokal dan belum memiliki output presentasi Operator Master.');
+        case 'AUDIO_TOGGLE':
+            throw new Error('Dashboard Operator belum memiliki pemutar audio mandiri yang dapat dikendalikan dari Remote.');
+        default: throw new Error('Action Remote tidak dikenal: ' + action);
+    }
+}
+
+function wppDetachMasterCommandListener() {
+    if (wppCommandRef && wppCommandCallback) wppCommandRef.off('child_added', wppCommandCallback);
+    wppCommandRef = null; wppCommandCallback = null;
+}
+function wppStartMasterHeartbeat() {
+    if (wppMasterHeartbeatTimer || !wppSessionRef || !wppIsMaster) return;
+    const presence = wppSessionRef.child('presence/master/' + remoteDeviceId);
+    presence.onDisconnect().set({ online: false, lastSeen: firebase.database.ServerValue.TIMESTAMP });
+    const heartbeat = () => {
+        if (!wppIsMaster || !wppSessionRef) return;
+        Promise.all([
+            presence.set({ online: true, lastSeen: firebase.database.ServerValue.TIMESTAMP }),
+            wppSessionRef.child('master/lastSeen').set(firebase.database.ServerValue.TIMESTAMP)
+        ]).catch(error => console.warn('Heartbeat Master gagal.', error));
+    };
+    heartbeat(); wppMasterHeartbeatTimer = setInterval(heartbeat, 20000);
+}
+function wppStopMasterHeartbeat() {
+    if (wppMasterHeartbeatTimer) clearInterval(wppMasterHeartbeatTimer);
+    wppMasterHeartbeatTimer = null;
+}
+
+async function wppStartMasterSession() {
+    if (currentAppAccessMode !== 'operator' || !firebaseActive || !currentUser || !activeGerejaId) {
+        showToast('Master Tidak Dapat Dimulai', 'Pilih Mode Operator dan pastikan profil GKIN HUB memiliki gerejaId aktif.', 'warning'); return;
+    }
+    const ref = wppGetSessionRef(); if (!ref) return;
+    const current = (await ref.once('value')).val() || {}, old = current.master;
+    const presence = old?.deviceId ? current.presence?.master?.[old.deviceId] : null;
+    const seen = Number(presence?.lastSeen || old?.lastSeen || old?.startedAt || 0);
+    const looksOnline = old?.status === 'online' && seen > 0 && (wppNow() - seen) < 70000 && presence?.online !== false;
+    let takeover = false;
+    if (looksOnline && old.deviceId !== remoteDeviceId) {
+        takeover = await customConfirm('Ambil Alih Operator Master', 'Master saat ini adalah ' + (old.deviceName || 'perangkat lain') + '. Mengambil alih akan memutus kendali perangkat tersebut. Lanjutkan?');
+        if (!takeover) return;
+    }
+    try {
+        await ref.child('ownerUid').set(currentUser.uid);
+        await ref.child('churchId').set(activeGerejaId);
+        const startedAt = wppNow();
+        const result = await ref.child('master').transaction(existing => {
+            if (existing && existing.status === 'online' && existing.deviceId !== remoteDeviceId && !takeover) {
+                if (wppNow() - Number(existing.lastSeen || existing.startedAt || 0) < 70000) return;
+            }
+            return { deviceId: remoteDeviceId, deviceName: wppDeviceName(), uid: currentUser.uid, status: 'online', startedAt, lastSeen: startedAt };
+        }, undefined, false);
+        if (!result.committed) throw new Error('Master lain masih aktif. Pastikan komputer tersebut sudah offline atau gunakan Ambil Alih.');
+        wppIsMaster = true; wppMultiDeviceRole = 'master'; wppLoadTrustedApprovals();
+        await ref.child('liveState').set({ mode: currentMode || '', songId: activeSongTitle || '', slideIndex: Number.isInteger(activeSlideIndex) ? activeSlideIndex : -1, totalSlides: activeSlides?.length || 0, cameraOn: Boolean(isCameraLive), backgroundId: '', bibleRef: '', pdfName: '', pdfPage: 1, audioPlaying: false, updatedAt: startedAt });
+        await ref.child('masterCatalog').set({ backgrounds: [], pdfs: [], cameras: [], videos: [] });
+        await wppStartMasterHeartbeat(); wppAttachMasterCommandListener(); await wppPublishMasterCatalog(); await wppPublishLiveState();
+        wppUpdateUi(); showToast('Sesi Master Aktif', 'PC ini sekarang menjadi pusat eksekusi perintah Remote Operator.', 'success');
+    } catch (error) { wppIsMaster = false; showToast('Gagal Memulai Master', error.message || 'Sesi Master tidak dapat dimulai.', 'error'); }
+}
+async function wppStopMasterSession() {
+    if (!wppIsMaster || !wppSessionRef) return;
+    const masterRef = wppSessionRef.child('master'), presence = wppSessionRef.child('presence/master/' + remoteDeviceId);
+    try {
+        await masterRef.transaction(existing => {
+            if (!existing || existing.deviceId !== remoteDeviceId) return;
+            return Object.assign({}, existing, { status: 'offline', lastSeen: wppNow() });
+        }, undefined, false);
+        await presence.set({ online: false, lastSeen: firebase.database.ServerValue.TIMESTAMP });
+        await presence.onDisconnect().cancel();
+    } catch (error) { console.warn('Sesi Master tidak dapat dihentikan dengan bersih.', error); }
+    wppIsMaster = false; wppStopMasterHeartbeat(); wppDetachMasterCommandListener(); wppUpdateUi();
+    showToast('Sesi Master Berakhir', 'PC ini tidak lagi menerima perintah Remote.', 'success');
+}
+async function wppToggleMasterSession() { return wppIsMaster ? wppStopMasterSession() : wppStartMasterSession(); }
+
+async function approveWppRemoteDevice(id) {
+    if (!wppIsMaster || !wppSessionRef) return;
+    const device = wppSessionData?.devices?.[id]; if (!device || device.status !== 'pending' || device.uid !== currentUser?.uid) return;
+    const permissions = wppDefaultPermissions();
+    wppTrustedApprovals[id] = { status: 'approved', uid: device.uid, name: device.name || 'Perangkat Remote', permissions, approvedAt: wppNow() };
+    wppSaveTrustedApprovals();
+    try { await wppSessionRef.child('devices/' + id).update({ status: 'approved', permissions, approvedAt: firebase.database.ServerValue.TIMESTAMP }); showToast('Remote Disetujui', (device.name || 'Perangkat') + ' sekarang dapat menggunakan izin aktif.', 'success'); }
+    catch (error) { delete wppTrustedApprovals[id]; wppSaveTrustedApprovals(); showToast('Persetujuan Gagal', error.message, 'error'); }
+    wppUpdateUi();
+}
+async function updateWppRemotePermissions(id, value) {
+    if (!wppIsMaster || !wppSessionRef || !wppTrustedApprovals[id]) return;
+    const permissions = {}; WPP_PERMISSION_KEYS.forEach(key => permissions[key] = value[key] === true);
+    wppTrustedApprovals[id] = Object.assign({}, wppTrustedApprovals[id], { permissions }); wppSaveTrustedApprovals();
+    try { await wppSessionRef.child('devices/' + id + '/permissions').set(permissions); }
+    catch (error) { showToast('Izin Gagal Diperbarui', error.message, 'error'); }
+}
+async function revokeWppRemoteDevice(id) {
+    if (!wppIsMaster || !wppSessionRef) return;
+    delete wppTrustedApprovals[id]; wppSaveTrustedApprovals();
+    try { await wppSessionRef.child('devices/' + id).update({ status: 'revoked', revokedAt: firebase.database.ServerValue.TIMESTAMP }); showToast('Akses Dicabut', 'Perangkat tidak dapat mengirim perintah lagi.', 'success'); }
+    catch (error) { showToast('Gagal Mencabut Akses', error.message, 'error'); }
+    wppUpdateUi();
+}
+
+function wppAttachMasterCommandListener() {
+    if (!wppSessionRef || wppCommandRef || !wppIsMaster) return;
+    wppCommandRef = wppSessionRef.child('commands');
+    wppCommandCallback = snapshot => {
+        const id = snapshot.key, command = snapshot.val();
+        wppMasterCommandQueue = wppMasterCommandQueue.then(() => wppProcessMasterCommand(id, command)).catch(error => console.error('Antrean perintah Master gagal.', error));
+    };
+    wppCommandRef.on('child_added', wppCommandCallback, error => showToast('Remote Error', error.message, 'error'));
+}
+async function wppProcessMasterCommand(id, command) {
+    if (!id || !command || !wppIsMaster || !wppSessionRef) return;
+    const startedAt = Number(wppSessionData?.master?.startedAt || 0), createdAt = Number(command.createdAt || 0);
+    const sender = String(command.senderId || ''), action = String(command.action || '').toUpperCase(), permission = wppActionPermission(action);
+    if (!createdAt || createdAt < startedAt) { await wppSessionRef.child('commands/' + id).remove(); return; }
+    const device = wppSessionData?.devices?.[sender], trusted = wppTrustedApprovals[sender];
+    const approved = Boolean(device && device.status === 'approved' && device.uid === command.senderUid && command.senderUid === currentUser?.uid && trusted?.status === 'approved' && trusted.uid === command.senderUid);
+    const allowed = Boolean(approved && permission && device.permissions?.[permission] === true && trusted.permissions?.[permission] === true);
+    if (!allowed) { await wppSessionRef.child('commands/' + id).remove(); console.warn('Perintah ditolak oleh validasi Master.', sender, action); return; }
+    try { await wppExecuteMasterAction(action, command.payload || {}); }
+    catch (error) { showToast('Perintah Remote Gagal', error.message || action, 'error'); console.error('Eksekusi Remote gagal.', error); }
+    finally { await wppSessionRef.child('commands/' + id).remove(); }
+}
+async function wppExecuteMasterAction(action, payload) {
+    switch (action) {
+        case 'NEXT_SLIDE': return navigateSlide('down');
+        case 'PREV_SLIDE': return navigateSlide('up');
+        case 'SELECT_SLIDE': return selectSlide(Number(payload.index));
+        case 'SELECT_SERMON_SLIDE': return selectSermonSlide(Number(payload.index));
+        case 'TOGGLE_ACTION':
+            if (!['clear', 'black', 'logo'].includes(payload.target)) throw new Error('Aksi tampilan tidak valid.');
+            return toggleAction(payload.target);
+        case 'CAMERA_ON': {
+            let state = 'unknown';
+            try { if (navigator.permissions?.query) state = (await navigator.permissions.query({ name: 'camera' })).state; } catch (_) {}
+            if (state === 'denied') { showToast('Izin Kamera Master Ditolak', 'Izinkan kamera situs melalui pengaturan browser PC Master.', 'warning'); return; }
+            const started = await turnOnCamera();
+            if (!started) showToast('Kamera Master Belum Aktif', 'Periksa izin kamera browser dan perangkat kamera di PC Master.', 'warning');
+            return started;
+        }
+        case 'CAMERA_OFF': return turnOffCamera();
+        case 'SELECT_BACKGROUND': {
+            if (payload.backgroundId) {
+                const item = (mediaGalleryArray || []).find(entry => 'library:' + entry.id === payload.backgroundId);
+                if (!item) throw new Error('Background tidak ditemukan di galeri PC Master.');
+                return applyBg(item.type, item.data);
+            }
+            if (['color', 'gradient'].includes(payload.type) && typeof payload.value === 'string' && payload.value.length <= 180) return applyBg(payload.type, payload.value);
+            if (payload.type === 'image' && /^https?:\/\//i.test(String(payload.value || ''))) return applyBg('image', payload.value);
+            throw new Error('Pilihan background tidak valid.');
+        }
+        case 'SWITCH_VIDEO_SOURCE': {
+            const video = (mediaGalleryArray || []).find(entry => 'library:' + entry.id === payload.videoId && entry.type === 'video');
+            if (!video) throw new Error('Video tidak ditemukan di galeri PC Master.');
+            return applyBg('video', video.data);
+        }
+        case 'OPEN_BIBLE': return switchTab('alkitab');
+        case 'SHOW_BIBLE_VERSE':
+            if (!payload || typeof payload.kitab !== 'string' || !payload.kitab || !Number.isFinite(Number(payload.pasal))) throw new Error('Referensi ayat tidak valid.');
+            return loadVerseToQueue(payload);
+        case 'OPEN_BACKGROUND': return switchTab('media');
+        case 'OPEN_SYSTEM_SETTINGS': return switchTab('pengaturan');
+        case 'OPEN_PDF': case 'PDF_NEXT_PAGE': case 'PDF_PREV_PAGE':
+            throw new Error('PDF masih berada di ruang WL/Pengkhotbah lokal dan belum memiliki output presentasi Operator Master.');
+        case 'AUDIO_TOGGLE': throw new Error('Dashboard Operator belum memiliki pemutar audio mandiri untuk dikendalikan dari Remote.');
+        default: throw new Error('Action Remote tidak dikenal: ' + action);
+    }
+}
+
+async function wppPublishMasterCatalog() {
+    if (!wppIsMaster || !wppSessionRef) return;
+    const backgrounds = (mediaGalleryArray || []).map(item => ({ id: 'library:' + item.id, name: item.name || 'Background', type: item.type === 'video' ? 'video' : 'image' }));
+    const videos = backgrounds.filter(item => item.type === 'video');
+    let cameras = [{ id: 'default', name: 'Kamera PC Master' }];
+    try {
+        if (navigator.mediaDevices?.enumerateDevices) {
+            const found = (await navigator.mediaDevices.enumerateDevices()).filter(device => device.kind === 'videoinput');
+            if (found.length) cameras = found.map((device, index) => ({ id: 'camera:' + (index + 1), name: device.label || ('Kamera Master ' + (index + 1)) }));
+        }
+    } catch (_) {}
+    wppCatalogCache = { backgrounds, pdfs: [], cameras, videos };
+    await wppSessionRef.child('masterCatalog').set(wppCatalogCache).catch(error => console.warn('Katalog Master gagal diperbarui.', error));
+}
+function wppBuildLiveState(payload = {}) {
+    const slide = activeSlides?.[activeSlideIndex] || null;
+    const verse = currentMode === 'bible' ? String(slide?.displayReference || slide?.reference || slide?.header || '') : '';
+    const background = (mediaGalleryArray || []).find(item => item.type === configBg?.type && item.data === configBg?.value);
+    return {
+        mode: currentMode || payload.currentMode || '', songId: activeSongTitle || '',
+        slideIndex: Number.isInteger(activeSlideIndex) ? activeSlideIndex : -1,
+        totalSlides: Array.isArray(activeSlides) ? activeSlides.length : 0,
+        cameraOn: Boolean(isCameraLive), backgroundId: background ? 'library:' + background.id : (configBg?.type || 'color'),
+        bibleRef: verse, pdfName: '', pdfPage: 1, audioPlaying: false, updatedAt: firebase.database.ServerValue.TIMESTAMP
+    };
+}
+async function wppPublishLiveState(payload = {}) {
+    if (!wppIsMaster || !wppSessionRef) return;
+    wppLiveStateCache = wppBuildLiveState(payload);
+    await wppSessionRef.child('liveState').set(wppLiveStateCache).catch(error => console.warn('Live State gagal diperbarui.', error));
+}
+function publishWppLiveState(payload) { if (wppIsMaster) wppPublishLiveState(payload); }
+function publishWppMasterCatalog() { if (wppIsMaster) wppPublishMasterCatalog(); }
+
+function startWppMultiDeviceEngine(role = '') {
+    if (wppMultiDeviceStarted && wppSessionRef) return;
+    if (!firebaseActive || !currentUser || !activeGerejaId) {
+        console.warn('Multi-Device memerlukan profil dengan gerejaId aktif.'); return;
+    }
+    wppMultiDeviceStarted = true;
+    wppMultiDeviceRole = role || (wppIsMultiRemoteMode() ? 'remote_operator' : 'operator');
+    wppLoadTrustedApprovals(); wppSessionRef = wppGetSessionRef();
+    firebase.database().ref('.info/serverTimeOffset').on('value', snapshot => { wppServerTimeOffset = Number(snapshot.val() || 0); });
+    wppStartSessionListener();
+    if (isWppRemoteDevice()) { wppRemoteStatus = 'offline'; wppUpdateUi(); }
+}
+function stopWppMultiDeviceEngine() {
+    if (wppSessionRef && wppSessionCallback) wppSessionRef.off('value', wppSessionCallback);
+    wppDetachMasterCommandListener();
+    wppStopMasterHeartbeat(); wppStopRemoteHeartbeat();
+    wppSessionRef = null; wppSessionCallback = null; wppSessionData = null; wppCommandRef = null; wppCommandCallback = null;
+    wppIsMaster = false; wppMultiDeviceStarted = false; wppMultiDeviceRole = ''; wppRemoteStatus = 'offline'; wppRemotePermissions = {};
+    wppUpdateUi();
+}
+function wppStartSessionListener() {
+    if (!wppSessionRef || wppSessionCallback) return;
+    wppSessionCallback = snapshot => {
+        wppSessionData = snapshot.val() || null;
+        if (isWppRemoteDevice()) wppHandleRemoteSessionUpdate();
+        else {
+            const master = wppSessionData?.master;
+            wppIsMaster = Boolean(master && master.deviceId === remoteDeviceId && master.status === 'online');
+            if (wppIsMaster) { wppAttachMasterCommandListener(); wppStartMasterHeartbeat(); wppPublishMasterCatalog(); wppPublishLiveState(); }
+            else { wppStopMasterHeartbeat(); wppDetachMasterCommandListener(); }
+        }
+        wppUpdateUi();
+    };
+    wppSessionRef.on('value', wppSessionCallback, error => showToast('Multi-Device Error', error.message || 'Sesi tidak dapat dibaca.', 'error'));
+}
+function wppHandleRemoteSessionUpdate() {
+    const master = wppSessionData?.master; wppRemoteMasterName = master?.deviceName || '';
+    if (!wppSessionData || wppSessionData.ownerUid !== currentUser?.uid || !wppIsMasterOnline()) {
+        wppRemoteStatus = 'offline'; wppRemoteDeviceRecord = null; wppRemotePermissions = {}; return;
+    }
+    if (master.deviceId === remoteDeviceId) { wppRemoteStatus = 'offline'; return; }
+    const device = wppSessionData.devices?.[remoteDeviceId];
+    if (device?.status === 'revoked') { wppRemoteStatus = 'revoked'; wppRemoteDeviceRecord = device; wppRemotePermissions = {}; return; }
+    if (!device) { wppRemoteStatus = 'pending'; wppRegisterRemoteDevice().catch(error => console.warn('Pairing gagal.', error)); return; }
+    wppRemoteDeviceRecord = device; wppRemoteStatus = device.status || 'pending';
+    wppRemotePermissions = device.status === 'approved' ? (device.permissions || {}) : {};
+    wppLiveStateCache = wppSessionData.liveState || null; wppCatalogCache = wppSessionData.masterCatalog || { backgrounds: [], pdfs: [], cameras: [], videos: [] };
+    if (device.status === 'approved') wppStartRemoteHeartbeat(); else wppStopRemoteHeartbeat();
+}
+async function wppRegisterRemoteDevice() {
+    if (!isWppRemoteDevice() || !wppSessionRef || !wppIsMasterOnline()) return;
+    const old = wppSessionData?.devices?.[remoteDeviceId]; if (old?.status === 'revoked') return;
+    await wppSessionRef.child('devices/' + remoteDeviceId).set({
+        uid: currentUser.uid, name: wppDeviceName(), role: 'remote_operator',
+        status: old?.status === 'approved' ? 'approved' : 'pending',
+        lastSeen: firebase.database.ServerValue.TIMESTAMP, permissions: old?.permissions || wppDefaultPermissions()
+    });
+    wppRemoteStatus = old?.status === 'approved' ? 'approved' : 'pending'; wppRemotePermissions = old?.permissions || {}; wppUpdateUi();
+}
+function wppStartRemoteHeartbeat() {
+    if (wppRemoteHeartbeatTimer || !wppSessionRef || !isWppRemoteDevice()) return;
+    wppDevicePresenceRef = wppSessionRef.child('presence/devices/' + remoteDeviceId);
+    wppDevicePresenceRef.onDisconnect().set({ online: false, lastSeen: firebase.database.ServerValue.TIMESTAMP });
+    const beat = () => {
+        if (!wppSessionRef || wppRemoteStatus !== 'approved') return;
+        Promise.all([
+            wppSessionRef.child('devices/' + remoteDeviceId + '/lastSeen').set(firebase.database.ServerValue.TIMESTAMP),
+            wppDevicePresenceRef.set({ online: true, lastSeen: firebase.database.ServerValue.TIMESTAMP })
+        ]).catch(error => console.warn('Presence Remote gagal.', error));
+    };
+    beat(); wppRemoteHeartbeatTimer = setInterval(beat, 20000);
+}
+function wppStopRemoteHeartbeat() {
+    if (wppRemoteHeartbeatTimer) clearInterval(wppRemoteHeartbeatTimer);
+    wppRemoteHeartbeatTimer = null;
+    if (wppDevicePresenceRef) { wppDevicePresenceRef.onDisconnect().cancel().catch(() => {}); wppDevicePresenceRef = null; }
+}
+async function wppCopyRemoteLink() {
+    if (!['https:', 'http:'].includes(window.location.protocol)) { showToast('Link Remote Tidak Valid', 'Buka WebPresenter Pro melalui HTTPS atau localhost.', 'warning'); return; }
+    const url = new URL(window.location.href); url.search = ''; url.searchParams.set('multiRemote', '1');
+    try { await navigator.clipboard.writeText(url.toString()); showToast('Link Remote Disalin', 'Buka tautan di perangkat kedua dan login menggunakan akun gereja yang sama.', 'success'); }
+    catch (_) { showToast('Link Mode Remote', url.toString(), 'info'); }
+}
+function wppUpdateRemoteMediaGallery(container) {
+    const target = container || document.getElementById('media-gallery-container');
+    if (!target || !isWppRemoteDevice()) return false;
+    target.replaceChildren();
+    const items = wppCatalogCache.backgrounds || [];
+    if (!items.length) {
+        const empty = document.createElement('div'); empty.className = 'text-center py-4 text-gray-500 italic text-[11px] border border-dashed border-gray-800 rounded-lg p-3';
+        empty.textContent = 'Katalog background PC Master belum tersedia.'; target.appendChild(empty); return true;
+    }
+    const grid = document.createElement('div'); grid.className = 'grid grid-cols-2 gap-2';
+    items.forEach(item => {
+        const button = document.createElement('button'); button.type = 'button';
+        button.className = 'bg-gray-800 p-2 rounded-lg border border-gray-700 hover:border-purple-500 transition text-left';
+        button.disabled = wppRemoteStatus !== 'approved' || wppRemotePermissions.background !== true;
+        const name = document.createElement('span'); name.className = 'block text-[10px] text-gray-200 truncate'; name.textContent = item.name || 'Background';
+        const type = document.createElement('span'); type.className = 'block text-[9px] text-gray-500 mt-1'; type.textContent = item.type === 'video' ? 'Video · PC Master' : 'Gambar · PC Master';
+        button.append(name, type);
+        button.addEventListener('click', () => item.type === 'video' ? sendWppRemoteCommand('SWITCH_VIDEO_SOURCE', { videoId: item.id }) : wppRemoteSelectBackground(item.id));
+        grid.appendChild(button);
+    });
+    target.appendChild(grid); return true;
+}
