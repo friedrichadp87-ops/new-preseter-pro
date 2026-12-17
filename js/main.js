@@ -124,6 +124,11 @@ function enterAppMode(mode) {
 
     document.getElementById('operator-app-header')?.classList.add('hidden');
     document.getElementById('operator-app-main')?.classList.add('hidden');
+    if (typeof wppStopMasterSession === 'function' && wppIsMaster) {
+        wppStopMasterSession().finally(() => stopWppMultiDeviceEngine());
+    } else if (typeof stopWppMultiDeviceEngine === 'function') {
+        stopWppMultiDeviceEngine();
+    }
     if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
     if (operatorSwitch) {
         operatorSwitch.classList.add('hidden');
