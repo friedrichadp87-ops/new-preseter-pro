@@ -1,0 +1,436 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =====================================================
+    // 1. FUNGSI DASAR OTENTIKASI, PROFIL & IZIN DINAMIS
+    // =====================================================
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function myProfile() {
+      return get(
+        /databases/$(database)/documents/users/$(request.auth.uid)
+      );
+    }
+
+    function hasProfile() {
+      return signedIn() &&
+        myProfile() != null &&
+        myProfile().data != null;
+    }
+
+    function isActiveUser() {
+      return hasProfile() &&
+        myProfile().data.get('status', '') == 'Aktif';
+    }
+
+    function sameChurch(gerejaId) {
+      return isActiveUser() &&
+        myProfile().data.get('gerejaId', '') == gerejaId;
+    }
+
+    function hasPerm(gerejaId, permKey) {
+      return sameChurch(gerejaId) && (
+        myProfile().data.get('role', '') == 'Administrator' ||
+        (
+          myProfile().data.get('role', '') == 'Sekretaris' &&
+          permKey != 'roles.manage'
+        ) ||
+        (
+          myProfile().data.get('role', '') == 'Bendahara' &&
+          permKey in [
+            'dashboard.view',
+            'transactions.view',
+            'transactions.create',
+            'transactions.edit',
+            'transactions.delete',
+            'reports.view',
+            'warta.view',
+            'wartaAI.view'
+          ]
+        ) ||
+        (
+          myProfile().data.get('rolePermissions', null) is map &&
+          myProfile().data.rolePermissions.get(permKey, false) == true
+        )
+      );
+    }
+
+    function isChurchAdmin(gerejaId) {
+      return hasPerm(gerejaId, 'users.manage') ||
+        hasPerm(gerejaId, 'roles.manage');
+    }
+
+    function isChurchStaff(gerejaId) {
+      return sameChurch(gerejaId) && (
+        myProfile().data.get('role', '') in [
+          'Administrator',
+          'Sekretaris',
+          'Bendahara'
+        ] ||
+        myProfile().data.get('rolePermissions', null) is map
+      );
+    }
+
+    // Permission helpers khusus WebPresenter.
+    // Urutan pengecekan meniru GKIN HUB: permission eksplisit pada rolePermissions
+    // mengalahkan default Sekretaris, sedangkan Administrator selalu memiliki akses.
+    function profileDefinesPermission(permissionKey) {
+      return myProfile().data.get('rolePermissions', null) is map &&
+        permissionKey in myProfile().data.rolePermissions;
+    }
+
+    function canUsePresenter() {
+      return isActiveUser() && (
+        myProfile().data.get('role', '') == 'Administrator' ||
+        (
+          profileDefinesPermission('webpresenter.access') &&
+          myProfile().data.rolePermissions.get('webpresenter.access', false) == true
+        ) ||
+        (
+          !profileDefinesPermission('webpresenter.access') &&
+          (
+            myProfile().data.get('role', '') == 'Sekretaris' ||
+            myProfile().data.get('presenterAccess', false) == true
+          )
+        )
+      );
+    }
+
+    function canManagePresenterLibrary() {
+      return canUsePresenter() && (
+        myProfile().data.get('role', '') == 'Administrator' ||
+        (
+          profileDefinesPermission('presenter.library.manage') &&
+          myProfile().data.rolePermissions.get('presenter.library.manage', false) == true
+        ) ||
+        (
+          !profileDefinesPermission('presenter.library.manage') &&
+          myProfile().data.get('role', '') == 'Sekretaris'
+        )
+      );
+    }
+
+    // =====================================================
+    // 2. PROFIL PENGGUNA (/users/{uid})
+    // =====================================================
+
+    match /users/{uid} {
+      allow read: if signedIn() && (
+        request.auth.uid == uid ||
+        (
+          hasProfile() &&
+          resource.data.get('gerejaId', '') == myProfile().data.get('gerejaId', '') &&
+          isChurchAdmin(resource.data.gerejaId)
+        )
+      );
+
+      allow create: if signedIn() && (
+        (
+          request.auth.uid == uid &&
+          request.resource.data.gerejaId is string &&
+          request.resource.data.role == 'Administrator' &&
+          getAfter(
+            /databases/$(database)/documents/churches/$(request.resource.data.gerejaId)
+          ).data.ownerUid == uid
+        )
+        ||
+        (
+          request.resource.data.gerejaId is string &&
+          hasPerm(request.resource.data.gerejaId, 'users.manage') &&
+          request.resource.data.role is string &&
+          request.resource.data.role.size() > 0 &&
+          (
+            request.resource.data.role != 'Administrator' ||
+            myProfile().data.get('role', '') == 'Administrator'
+          )
+        )
+      );
+
+      allow update: if signedIn() && (
+        (
+          request.auth.uid == uid &&
+          request.resource.data.gerejaId == resource.data.gerejaId &&
+          request.resource.data.role == resource.data.role &&
+          request.resource.data.diff(resource.data)
+            .affectedKeys()
+            .hasOnly([
+              'nama',
+              'foto',
+              'updatedAt',
+              'lastLogin',
+              'mustChangePin'
+            ]) &&
+          (
+            !request.resource.data.diff(resource.data)
+              .affectedKeys()
+              .hasAny(['mustChangePin']) ||
+            request.resource.data.mustChangePin == false
+          )
+        )
+        ||
+        (
+          uid != request.auth.uid &&
+          hasPerm(resource.data.gerejaId, 'roles.manage') &&
+          request.resource.data.gerejaId == resource.data.gerejaId &&
+          request.resource.data.diff(resource.data)
+            .affectedKeys()
+            .hasOnly([
+              'role',
+              'roleId',
+              'roleCode',
+              'rolePermissions',
+              'status',
+              'nama',
+              'updatedAt'
+            ]) &&
+          request.resource.data.role is string &&
+          request.resource.data.role.size() > 0 &&
+          (
+            request.resource.data.role != 'Administrator' ||
+            myProfile().data.get('role', '') == 'Administrator'
+          )
+        )
+      );
+
+      allow delete: if signedIn() &&
+        hasPerm(resource.data.gerejaId, 'users.manage') &&
+        uid != request.auth.uid;
+
+      // Pengaturan dan playlist WebPresenter bersifat pribadi per UID.
+      // Subkoleksi tidak mewarisi izin dokumen /users/{uid}, sehingga diatur terpisah.
+      match /presenterSettings/{settingId} {
+        allow read, create, update, delete: if signedIn() && request.auth.uid == uid && isActiveUser();
+      }
+
+      match /presenterPlaylists/{playlistId} {
+        allow read, create, update, delete: if signedIn() && request.auth.uid == uid && isActiveUser();
+      }
+    }
+
+    // =====================================================
+    // 3. INDEKS LOGIN ID STAF (/staffLoginIndex/{loginId})
+    // =====================================================
+
+    match /staffLoginIndex/{loginId} {
+      allow get: if true;
+      allow list: if false;
+
+      allow create: if signedIn() &&
+        request.resource.data.gerejaId is string &&
+        hasPerm(request.resource.data.gerejaId, 'users.manage') &&
+        request.resource.data.loginId == loginId &&
+        request.resource.data.status == 'Reserved';
+
+      allow update: if signedIn() &&
+        hasPerm(resource.data.gerejaId, 'users.manage') &&
+        resource.data.status == 'Reserved' &&
+        request.resource.data.status == 'Aktif' &&
+        request.resource.data.gerejaId == resource.data.gerejaId &&
+        request.resource.data.loginId == resource.data.loginId &&
+        request.resource.data.uid is string &&
+        request.resource.data.email is string &&
+        getAfter(
+          /databases/$(database)/documents/users/$(request.resource.data.uid)
+        ).data.gerejaId == resource.data.gerejaId &&
+        getAfter(
+          /databases/$(database)/documents/users/$(request.resource.data.uid)
+        ).data.loginId == loginId;
+
+      allow delete: if signedIn() &&
+        hasPerm(resource.data.gerejaId, 'users.manage');
+    }
+
+    // =====================================================
+    // 4. DATA GEREJA & SUBKOLEKSI (/churches/{gerejaId}/...)
+    // =====================================================
+
+    match /churches/{gerejaId} {
+      allow create: if signedIn() &&
+        request.resource.data.ownerUid == request.auth.uid;
+
+      allow read: if sameChurch(gerejaId);
+
+      allow update: if isChurchAdmin(gerejaId) &&
+        request.resource.data.ownerUid == resource.data.ownerUid;
+
+      allow delete: if false;
+
+      match /staffLoginCounters/{prefix} {
+        allow read, create, update: if hasPerm(gerejaId, 'users.manage');
+        allow delete: if false;
+      }
+
+      match /roles/{roleId} {
+        allow read: if sameChurch(gerejaId);
+        allow create, update, delete: if hasPerm(gerejaId, 'roles.manage');
+      }
+
+      match /systemSettings/{settingId} {
+        allow read: if sameChurch(gerejaId);
+        allow create, update: if sameChurch(gerejaId) && (
+          myProfile().data.get('role', '') == 'Administrator' ||
+          (settingId == 'salaryConfig' && (isChurchAdmin(gerejaId) || hasPerm(gerejaId, 'transactions.create')))
+        );
+        allow delete: if false;
+      }
+
+      match /transactions/{txId} {
+        allow read: if sameChurch(gerejaId);
+        allow create: if (hasPerm(gerejaId, 'transactions.create') || hasPerm(gerejaId, 'wartaAI.view')) &&
+          request.resource.data.gerejaId == gerejaId;
+        allow update: if (hasPerm(gerejaId, 'transactions.edit') || hasPerm(gerejaId, 'wartaAI.view')) &&
+          request.resource.data.gerejaId == gerejaId;
+        allow delete: if hasPerm(gerejaId, 'transactions.delete') || hasPerm(gerejaId, 'wartaAI.view');
+      }
+
+      match /jadwal/{jadwalId} {
+        allow read: if sameChurch(gerejaId);
+        allow create, update: if (hasPerm(gerejaId, 'schedule.create') || hasPerm(gerejaId, 'schedule.edit') || hasPerm(gerejaId, 'wartaAI.view')) &&
+          request.resource.data.gerejaId == gerejaId;
+        allow delete: if hasPerm(gerejaId, 'schedule.delete') || hasPerm(gerejaId, 'wartaAI.view');
+      }
+
+      match /jemaat/{jemaatId} {
+        allow read: if sameChurch(gerejaId);
+        allow create, update: if (hasPerm(gerejaId, 'members.create') || hasPerm(gerejaId, 'members.edit')) &&
+          request.resource.data.gerejaId == gerejaId;
+        allow delete: if hasPerm(gerejaId, 'members.delete');
+      }
+
+      match /wartaImports/{reportMonth} {
+        allow read: if sameChurch(gerejaId);
+        allow create, update: if hasPerm(gerejaId, 'wartaAI.view') &&
+          request.resource.data.gerejaId == gerejaId;
+        allow delete: if isChurchAdmin(gerejaId);
+      }
+
+      match /{collectionName}/{documentId} {
+        allow read: if sameChurch(gerejaId);
+        allow create, update: if isChurchStaff(gerejaId) &&
+          request.resource.data.gerejaId == gerejaId;
+        allow delete: if isChurchStaff(gerejaId);
+      }
+    }
+
+    // =====================================================
+    // 5. PERPUSTAKAAN BERSAMA WEBPRESENTER
+    // =====================================================
+    // Semua gereja/organisasi yang memiliki webpresenter.access dapat membaca
+    // koleksi global yang sama. Pengguna tersebut boleh menambah lagu baru;
+    // edit dan hapus dokumen yang sudah ada tetap khusus pengelola perpustakaan.
+
+    function validPresenterSongData() {
+      return request.resource.data.keys().hasOnly([
+          'title', 'lyrics', 'createdAt', 'updatedAt', 'updatedBy',
+          'migratedFrom', 'importedFromBackup'
+        ]) &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() > 0 &&
+        request.resource.data.title.size() <= 180 &&
+        request.resource.data.lyrics is string &&
+        request.resource.data.updatedAt is timestamp &&
+        (
+          !('updatedBy' in request.resource.data) ||
+          request.resource.data.updatedBy == request.auth.uid
+        );
+    }
+
+    match /presenterSongs/{songId} {
+      allow read: if canUsePresenter();
+      // Pengguna aktif yang memiliki akses WebPresenter boleh MENAMBAH lagu baru.
+      // Dokumen yang sudah ada tidak dapat ditimpa oleh uploader biasa.
+      allow create: if canUsePresenter() && validPresenterSongData();
+      // Perubahan maupun penghapusan lagu yang sudah ada tetap khusus pengelola.
+      allow update: if canManagePresenterLibrary() && validPresenterSongData();
+      allow delete: if canManagePresenterLibrary();
+    }
+
+    match /presenterBibleTranslations/{translationId} {
+      allow read: if canUsePresenter();
+      allow create, update: if canManagePresenterLibrary() &&
+        request.resource.data.keys().hasOnly([
+          'id', 'name', 'shortName', 'language', 'sourceFile',
+          'verseCount', 'chunkCount', 'activeVersion', 'createdAt',
+          'updatedAt', 'updatedBy', 'storageVersion'
+        ]) &&
+        request.resource.data.id == translationId &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() > 0 &&
+        request.resource.data.shortName is string &&
+        request.resource.data.shortName.size() > 0 &&
+        request.resource.data.language is string &&
+        request.resource.data.verseCount is int &&
+        request.resource.data.verseCount > 0 &&
+        request.resource.data.chunkCount is int &&
+        request.resource.data.chunkCount > 0 &&
+        request.resource.data.activeVersion is string &&
+        request.resource.data.activeVersion.size() > 0 &&
+        request.resource.data.updatedAt is timestamp &&
+        request.resource.data.updatedBy == request.auth.uid &&
+        (
+          !('sourceFile' in request.resource.data) ||
+          request.resource.data.sourceFile is string
+        );
+      allow delete: if canManagePresenterLibrary();
+
+      // Kompatibilitas dengan versi Firestore yang menggunakan subkoleksi chunks langsung.
+      match /chunks/{chunkId} {
+        allow read: if canUsePresenter();
+        allow create, update: if canManagePresenterLibrary() &&
+          request.resource.data.chunkIndex is int &&
+          request.resource.data.startIndex is int &&
+          request.resource.data.verses is list &&
+          request.resource.data.verses.size() > 0 &&
+          request.resource.data.verses.size() <= 200 &&
+          request.resource.data.updatedAt is timestamp;
+        allow delete: if canManagePresenterLibrary();
+      }
+
+      match /versions/{versionId} {
+        allow read: if canUsePresenter();
+        allow create, update, delete: if canManagePresenterLibrary();
+
+        match /chunks/{chunkId} {
+          allow read: if canUsePresenter();
+          allow create, update: if canManagePresenterLibrary() &&
+            request.resource.data.chunkIndex is int &&
+            request.resource.data.startIndex is int &&
+            request.resource.data.verses is list &&
+            request.resource.data.verses.size() > 0 &&
+            request.resource.data.verses.size() <= 200 &&
+            request.resource.data.updatedAt is timestamp;
+          allow delete: if canManagePresenterLibrary();
+        }
+      }
+    }
+
+    // Penanda migrasi bersama dari Realtime Database lama ke Firestore.
+    match /presenterSystem/{systemDocId} {
+      allow read, create, update: if canManagePresenterLibrary();
+      allow delete: if false;
+    }
+
+    // =====================================================
+    // 6. PENGATURAN GLOBAL (LINTAS GKIN HUB & WEBPRESENTER)
+    // =====================================================
+
+    match /globalSettings/{settingId} {
+      allow read: if signedIn();
+      allow create, update: if isActiveUser() &&
+        myProfile().data.get('role', '') == 'Administrator';
+      allow delete: if false;
+    }
+
+    // =====================================================
+    // 7. TOLAK AKSES LAIN YANG TIDAK DIATUR
+    // =====================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
