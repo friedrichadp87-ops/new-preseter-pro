@@ -388,6 +388,7 @@ function initMediaDB() {
             request.onsuccess = () => {
                 mediaGalleryArray = [];
                 renderMediaGallery();
+                if (typeof publishWppMasterCatalog === 'function') publishWppMasterCatalog();
                 showToast("Dihapus", "Semua item galeri media berhasil dikosongkan.", "success");
             };
         }
@@ -574,4 +575,5 @@ function applyBg(type, value) {
             console.warn("Ukuran file media besar, disinkronkan langsung via memori.");
         }
         broadcastState();
+        if (typeof publishWppMasterCatalog === 'function') publishWppMasterCatalog();
     }
