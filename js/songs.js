@@ -866,6 +866,10 @@ function normalizeSongSearchText(value) {
     }
 
     function loadSongToQueue(title) {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            sendWppRemoteCommand('SELECT_SONG', { title: String(title || '') });
+            return;
+        }
         actionStates.clear = false;
         updateActionButtonsUI();
         currentMode = 'song';
