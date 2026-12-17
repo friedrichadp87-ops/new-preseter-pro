@@ -88,7 +88,8 @@ function wppUpdateUi() {
             const live = wppSessionData?.liveState || {};
             const slide = Number(live.slideIndex) >= 0 ? (' · Slide ' + (Number(live.slideIndex) + 1) + '/' + Number(live.totalSlides || 0)) : '';
             const mode = live.mode ? (' · ' + live.mode) : '';
-            detail.textContent = (wppRemoteMasterName || 'PC Master') + mode + slide;
+            const song = live.songId ? (' · ' + live.songId) : '';
+            detail.textContent = (wppRemoteMasterName || 'PC Master') + mode + song + slide;
             banner.className = 'fixed z-[130] top-2 left-1/2 -translate-x-1/2 max-w-[min(94vw,620px)] w-max rounded-xl border border-emerald-800 bg-emerald-950/95 px-3 py-2 shadow-xl text-emerald-100';
         } else if (wppRemoteStatus === 'pending') {
             title.textContent = 'Remote Operator · Menunggu persetujuan'; detail.textContent = (wppRemoteMasterName || 'PC Master') + ' perlu menyetujui perangkat ini.';
@@ -109,6 +110,7 @@ function wppUpdateUi() {
     }
     if (isWppRemoteDevice() && typeof updateCameraButtonUI === 'function') updateCameraButtonUI();
     if (isWppRemoteDevice() && typeof renderMediaGallery === 'function') renderMediaGallery();
+    if (isWppRemoteDevice()) wppBindRemoteNavigationGestures();
 }
 
 function wppRenderDeviceList() {
@@ -725,3 +727,31 @@ window.addEventListener('storage', event => {
         wppUpdateUi();
     }
 });
+
+let wppTouchStartPoint = null;
+let wppSwipeNavigationBound = false;
+function wppBindRemoteNavigationGestures() {
+    if (wppSwipeNavigationBound) return;
+    const zone = document.getElementById('slides-queue-container');
+    if (!zone) return;
+    wppSwipeNavigationBound = true;
+    zone.style.touchAction = 'pan-y';
+    zone.title = 'Geser ke kiri untuk slide berikutnya, ke kanan untuk slide sebelumnya.';
+    zone.addEventListener('touchstart', event => {
+        if (!isWppRemoteDevice() || !event.touches || !event.touches.length) return;
+        const touch = event.touches[0];
+        wppTouchStartPoint = { x: touch.clientX, y: touch.clientY };
+    }, { passive: true });
+    zone.addEventListener('touchend', event => {
+        if (!isWppRemoteDevice() || !wppTouchStartPoint || !event.changedTouches || !event.changedTouches.length) return;
+        const touch = event.changedTouches[0];
+        const dx = touch.clientX - wppTouchStartPoint.x;
+        const dy = touch.clientY - wppTouchStartPoint.y;
+        wppTouchStartPoint = null;
+        if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+        if (dx < 0) sendWppRemoteCommand('NEXT_SLIDE', {});
+        else sendWppRemoteCommand('PREV_SLIDE', {});
+    }, { passive: true });
+    const subtitle = document.getElementById('active-content-subtitle');
+    if (subtitle) subtitle.textContent = 'Remote Master aktif: geser ke kiri/kanan pada area antrean untuk berpindah slide. Pilih lagu melalui menu Bank Lagu.';
+}
