@@ -401,6 +401,7 @@ function switchTab(tabName) {
     if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
         const remoteActions = {
             alkitab: 'OPEN_BIBLE',
+            lagu: 'OPEN_SONGS',
             media: 'OPEN_BACKGROUND',
             pengaturan: 'OPEN_SYSTEM_SETTINGS'
         };
