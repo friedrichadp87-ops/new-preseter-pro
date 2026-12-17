@@ -1,0 +1,77 @@
+{
+  "rules": {
+    "wpp_sessions": {
+      "$churchId": {
+        "activeSession": {
+          ".read": "auth != null && (!data.exists() || data.child('ownerUid').val() === auth.uid)",
+          "ownerUid": {
+            ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && newData.val() === auth.uid))",
+            ".validate": "newData.isString()"
+          },
+          "churchId": {
+            ".write": "auth != null && root.child('wpp_sessions').child($churchId).child('activeSession').child('ownerUid').val() === auth.uid && newData.val() === $churchId",
+            ".validate": "newData.isString()"
+          },
+          "master": {
+            ".write": "auth != null && root.child('wpp_sessions').child($churchId).child('activeSession').child('ownerUid').val() === auth.uid",
+            ".validate": "newData.hasChildren(['deviceId','deviceName','uid','status','startedAt']) && newData.child('deviceId').isString() && newData.child('deviceName').isString() && newData.child('uid').val() === auth.uid && newData.child('status').val() in ['online','offline'] && newData.child('startedAt').isNumber()"
+          },
+          "devices": {
+            "$deviceId": {
+              ".write": "auth != null && root.child('wpp_sessions').child($churchId).child('activeSession').child('ownerUid').val() === auth.uid && (!newData.exists() || newData.child('uid').val() === auth.uid)",
+              ".validate": "!newData.exists() || (newData.hasChildren(['uid','name','role','status','lastSeen','permissions']) && newData.child('uid').val() === auth.uid && newData.child('name').isString() && newData.child('role').val() in ['remote_operator','musician'] && newData.child('status').val() in ['pending','approved','revoked'] && newData.child('lastSeen').isNumber() && (!newData.child('publicKey').exists() || (newData.child('publicKey').isString() && newData.child('publicKey').val().length > 20)) && newData.child('permissions').hasChildren(['slides','bible','background','camera','pdf','mediaAudio','systemSettings']))",
+              "permissions": {
+                ".validate": "newData.hasChildren(['slides','bible','background','camera','pdf','mediaAudio','systemSettings'])",
+                "slides": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "bible": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "background": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "camera": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "pdf": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "mediaAudio": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "systemSettings": {
+                  ".validate": "newData.isBoolean()"
+                }
+              }
+            }
+          },
+          "liveState": {
+            ".write": "auth != null && root.child('wpp_sessions').child($churchId).child('activeSession').child('ownerUid').val() === auth.uid",
+            ".validate": "newData.hasChildren(['mode','songId','slideIndex','totalSlides','cameraOn','backgroundId','bibleRef','pdfName','pdfPage','audioPlaying','updatedAt']) && newData.child('mode').isString() && newData.child('songId').isString() && newData.child('slideIndex').isNumber() && newData.child('totalSlides').isNumber() && newData.child('cameraOn').isBoolean() && newData.child('backgroundId').isString() && newData.child('bibleRef').isString() && newData.child('pdfName').isString() && newData.child('pdfPage').isNumber() && newData.child('audioPlaying').isBoolean() && newData.child('updatedAt').isNumber()"
+          },
+          "masterCatalog": {
+            ".write": "auth != null && root.child('wpp_sessions').child($churchId).child('activeSession').child('ownerUid').val() === auth.uid"
+          },
+          "commands": {
+            "$commandId": {
+              ".write": "auth != null && root.child('wpp_sessions').child($churchId).child('activeSession').child('ownerUid').val() === auth.uid && (!newData.exists() || newData.child('senderUid').val() === auth.uid)",
+              ".validate": "!newData.exists() || (newData.hasChildren(['action','payload','senderId','senderUid','createdAt','signature']) && newData.child('action').isString() && newData.child('senderId').isString() && newData.child('senderUid').val() === auth.uid && newData.child('createdAt').isNumber() && newData.child('signature').isString() && newData.child('signature').val().length > 40)"
+            }
+          },
+          "presence": {
+            "$bucket": {
+              "$deviceId": {
+                ".write": "auth != null && root.child('wpp_sessions').child($churchId).child('activeSession').child('ownerUid').val() === auth.uid && $bucket in ['master','devices']",
+                ".validate": "!newData.exists() || (newData.hasChildren(['online','lastSeen']) && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber())"
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    }
+  }
+}

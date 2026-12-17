@@ -989,6 +989,10 @@ async function ensureBuiltinBibleTranslationsLoaded() {
     }
 
     async function changeBibleTranslation(id, options = {}) {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            sendWppRemoteCommand('SELECT_BIBLE_TRANSLATION', { translationId: String(id || '') });
+            return;
+        }
         const translation = bibleTranslations.find(item => item.id === id);
         if (!translation) { clearActiveBibleTranslation(); return; }
 
@@ -1248,6 +1252,10 @@ async function ensureBuiltinBibleTranslationsLoaded() {
     }
 
     function loadVerseToQueue(selectedItem) {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            sendWppRemoteCommand('SHOW_BIBLE_VERSE', selectedItem || {});
+            return;
+        }
         actionStates.clear=false; updateActionButtonsUI(); currentMode='bible';
         const label=getActiveBibleLabel();
         const translationDisplay=getActiveBibleDisplayName() || label;

@@ -2327,3 +2327,79 @@ body.wp-tutorial-assistant #wp-tutorial-dialog {
         will-change: auto;
     }
 }
+
+
+/* Multi-Device Remote Operator: reuse the real Operator controls in a touch-friendly layout. */
+body.wpp-remote-operator-mode {
+    height: auto !important;
+    min-height: 100%;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+}
+body.wpp-remote-operator-mode #operator-app-main {
+    min-height: 0;
+    height: auto;
+    overflow: visible !important;
+    flex: 1 0 auto;
+    flex-direction: column;
+}
+body.wpp-remote-operator-mode #operator-app-main > nav {
+    width: 100%;
+    min-height: 58px;
+    height: auto;
+    flex: 0 0 auto;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 6px 8px;
+    border-right: 0;
+    border-bottom: 1px solid #1f2937;
+}
+body.wpp-remote-operator-mode #operator-app-main > nav button {
+    width: 54px;
+    height: 48px;
+    min-width: 54px;
+    flex: 0 0 54px;
+}
+body.wpp-remote-operator-mode #operator-app-main > section:nth-of-type(1) {
+    width: 100%;
+    max-height: 46vh;
+    min-height: 220px;
+    flex: 0 0 auto;
+    border-right: 0;
+    border-bottom: 1px solid #1f2937;
+}
+body.wpp-remote-operator-mode #operator-app-main > section:nth-of-type(2) {
+    display: flex !important;
+    width: 100%;
+    min-height: 220px;
+    height: 30vh;
+    flex: 0 0 auto;
+    border-left: 0;
+    border-bottom: 1px solid #1f2937;
+}
+body.wpp-remote-operator-mode #operator-live-panel {
+    width: 100%;
+    flex: 0 0 auto;
+    overflow: visible;
+    border-left: 0;
+    border-top: 1px solid #1f2937;
+    padding: 12px;
+}
+body.wpp-remote-operator-mode #operator-live-panel > div:nth-of-type(n+2) {
+    display: none !important;
+}
+body.wpp-remote-operator-mode #operator-live-panel > div:first-child button {
+    min-height: 60px;
+    touch-action: manipulation;
+}
+@media (max-width: 640px) {
+    body.wpp-remote-operator-mode #operator-app-main > section:nth-of-type(1) {
+        max-height: 42vh;
+    }
+    body.wpp-remote-operator-mode #operator-live-panel > div:first-child .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

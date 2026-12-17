@@ -11,6 +11,19 @@ function updateCameraButtonUI() {
     const txt = document.getElementById('txt-camera-live');
     if (!btn || !txt) return;
 
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        const cameraOn = wppLiveStateCache?.cameraOn === true;
+        const canUse = wppRemoteStatus === 'approved' && wppRemotePermissions.camera === true;
+        btn.disabled = !canUse;
+        btn.className = cameraOn
+            ? "bg-rose-700 text-white border border-rose-600 rounded-xl py-3 flex flex-col items-center justify-center gap-1 transition"
+            : "bg-gray-800 hover:bg-gray-700 text-purple-400 border border-gray-700 rounded-xl py-3 flex flex-col items-center justify-center gap-1 transition";
+        txt.textContent = cameraOn ? "Kamera PC On" : "Kamera PC Off";
+        btn.title = "Mengendalikan kamera komputer Master, bukan kamera perangkat ini.";
+        btn.setAttribute('aria-pressed', cameraOn ? 'true' : 'false');
+        return;
+    }
+
     // Jika komputer lain sedang menjadi Master, tombol ini adalah remote camera
     // dan tidak boleh meminta webcam perangkat pengendali.
     if (hasRemoteMasterOnAnotherDevice()) {
@@ -36,6 +49,11 @@ function updateCameraButtonUI() {
 }
 
 function toggleLiveCamera() {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        const cameraOn = wppLiveStateCache?.cameraOn === true;
+        sendWppRemoteCommand(cameraOn ? 'CAMERA_OFF' : 'CAMERA_ON', {});
+        return;
+    }
     // Pada perangkat pengendali, selalu kirim perintah ke Master aktif.
     // Jangan membaca getUserMedia dari perangkat yang sedang me-remote.
     if (hasRemoteMasterOnAnotherDevice()) {
@@ -50,6 +68,11 @@ function toggleLiveCamera() {
 }
 
 async function turnOnCamera() {
+    // Multi-Device Remote tidak pernah meminta getUserMedia pada perangkat pengendali.
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        await sendWppRemoteCommand('CAMERA_ON', {});
+        return false;
+    }
     // Pengaman tambahan: perangkat non-Master tidak boleh pernah meminta kamera lokal.
     if (hasRemoteMasterOnAnotherDevice()) {
         sendCloudRemoteCommand('camera');
@@ -111,6 +134,11 @@ async function turnOnCamera() {
 }
 
 function turnOffCamera() {
+    // Kamera remote selalu dikendalikan pada PC Master, bukan kamera lokal.
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        sendWppRemoteCommand('CAMERA_OFF', {});
+        return;
+    }
     if (!isCameraLive && !cameraStream) {
         updateCameraButtonUI();
         return;
@@ -146,11 +174,17 @@ function updateSermonDisplayClearButtonUI() {
         const label = document.getElementById('txt-sermon-display-clear');
         if (!button || !label) return;
 
-        const hasActiveSlide = currentMode === 'sermon' && Boolean(sermonSlidesArray[currentSermonIndex]);
-        button.disabled = !hasActiveSlide;
-        button.setAttribute('aria-pressed', sermonDisplayCleared ? 'true' : 'false');
+        const isRemote = typeof isWppRemoteDevice === 'function' && isWppRemoteDevice();
+        const remoteLive = isRemote ? (wppLiveStateCache || {}) : {};
+        const isCleared = isRemote ? remoteLive.sermonDisplayCleared === true : sermonDisplayCleared;
+        const hasActiveSlide = isRemote
+            ? remoteLive.mode === 'sermon' && Number(remoteLive.slideIndex) >= 0
+            : currentMode === 'sermon' && Boolean(sermonSlidesArray[currentSermonIndex]);
+        const hasPermission = !isRemote || (wppRemoteStatus === 'approved' && wppRemotePermissions.slides === true);
+        button.disabled = !hasActiveSlide || !hasPermission;
+        button.setAttribute('aria-pressed', isCleared ? 'true' : 'false');
 
-        if (sermonDisplayCleared) {
+        if (isCleared) {
             button.className = 'w-full bg-amber-700 hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed text-white border border-amber-600 rounded-lg px-3 py-2 text-[11px] font-semibold flex items-center justify-center gap-2 transition mb-3';
             label.textContent = 'Tampilkan Kembali Slide Khotbah';
             button.title = 'Tampilkan kembali gambar PPT yang sedang dipilih';
@@ -162,6 +196,10 @@ function updateSermonDisplayClearButtonUI() {
     }
 
     function toggleSermonDisplayClear() {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            sendWppRemoteCommand('SERMON_DISPLAY_CLEAR', {});
+            return;
+        }
         const hasActiveSlide = currentMode === 'sermon' && Boolean(sermonSlidesArray[currentSermonIndex]);
         if (!hasActiveSlide) {
             showToast('Tidak Ada Slide Aktif', 'Pilih salah satu gambar PPT khotbah terlebih dahulu.', 'warning');
@@ -205,6 +243,7 @@ function updateSermonDisplayClearButtonUI() {
             sermonSlidesArray = request.result || [];
             renderSermonList();
             updateSermonDisplayClearButtonUI();
+            if (typeof publishWppMasterCatalog === 'function') publishWppMasterCatalog();
         };
     }
 
@@ -233,6 +272,7 @@ function updateSermonDisplayClearButtonUI() {
                     broadcastState();
                 }
                 renderSermonList();
+                if (typeof publishWppMasterCatalog === 'function') publishWppMasterCatalog();
                 showToast("Dihapus", "Seluruh slide khotbah berhasil dikosongkan.", "success");
             };
         }
@@ -261,6 +301,10 @@ function updateSermonDisplayClearButtonUI() {
         const container = document.getElementById('sermon-list-container');
         const badge = document.getElementById('sermon-counter-badge');
         if (!container) return;
+        if (typeof wppUpdateRemoteSermonList === 'function' && wppUpdateRemoteSermonList(container)) {
+            updateSermonDisplayClearButtonUI();
+            return;
+        }
 
         container.innerHTML = '';
         if (badge) badge.textContent = `${sermonSlidesArray.length} Slide`;
@@ -293,6 +337,10 @@ function updateSermonDisplayClearButtonUI() {
     }
 
     function selectSermonSlide(idx) {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            sendWppRemoteCommand('SELECT_SERMON_SLIDE', { index: Number(idx) });
+            return;
+        }
         turnOffCamera();
         actionStates.clear = false;
         updateActionButtonsUI();
@@ -345,6 +393,7 @@ function initMediaDB() {
         request.onsuccess = () => {
             mediaGalleryArray = request.result || [];
             renderMediaGallery();
+            if (typeof publishWppMasterCatalog === 'function') publishWppMasterCatalog();
         };
     }
 
@@ -358,6 +407,10 @@ function initMediaDB() {
     }
 
     async function clearMediaGallery() {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            showToast('Galeri PC Master', 'Katalog background hanya dapat diubah dari komputer Master.', 'warning');
+            return;
+        }
         if (await customConfirm("Hapus Galeri", "Apakah Anda yakin ingin menghapus semua latar belakang dari memori galeri?")) {
             let transaction = mediaDb.transaction("media_gallery", "readwrite");
             let store = transaction.objectStore("media_gallery");
@@ -365,12 +418,18 @@ function initMediaDB() {
             request.onsuccess = () => {
                 mediaGalleryArray = [];
                 renderMediaGallery();
+                if (typeof publishWppMasterCatalog === 'function') publishWppMasterCatalog();
                 showToast("Dihapus", "Semua item galeri media berhasil dikosongkan.", "success");
             };
         }
     }
 
     async function handleGalleryUpload(event) {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            showToast('Perpustakaan Master', 'Upload background dilakukan pada PC Master. Pilih item dari katalog yang dibagikan.', 'warning');
+            if (event?.target) event.target.value = '';
+            return;
+        }
         const files = Array.from(event.target.files);
         if (files.length === 0) return;
 
@@ -388,6 +447,7 @@ function initMediaDB() {
     function renderMediaGallery() {
         const container = document.getElementById('media-gallery-container');
         if (!container) return;
+        if (typeof wppUpdateRemoteMediaGallery === 'function' && wppUpdateRemoteMediaGallery(container)) return;
 
         if (mediaGalleryArray.length === 0) {
             container.innerHTML = `
@@ -425,6 +485,11 @@ function initMediaDB() {
     }
 
 function handleBgUpload(event) {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            showToast('Background PC Master', 'Unggah background dari komputer Master, lalu pilih dari katalog bersama.', 'warning');
+            if (event?.target) event.target.value = '';
+            return;
+        }
         const file = event.target.files[0];
         if (!file) return;
         const statusEl = document.getElementById('bg-upload-status');
@@ -528,6 +593,10 @@ function applyLiveBackgroundStyles(element, bgObj) {
 
 
 function applyBg(type, value) {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            wppSendBackgroundSelection(type, value);
+            return;
+        }
         configBg = { type: type, value: value };
         const monJemaatBg = document.getElementById('monitor-jemaat-bg');
         if(monJemaatBg) applyLiveBackgroundStyles(monJemaatBg, configBg);
@@ -541,4 +610,5 @@ function applyBg(type, value) {
             console.warn("Ukuran file media besar, disinkronkan langsung via memori.");
         }
         broadcastState();
+        if (typeof publishWppMasterCatalog === 'function') publishWppMasterCatalog();
     }

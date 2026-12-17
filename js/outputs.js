@@ -272,6 +272,9 @@ function activateDedicatedRemoteLayout() {
         const panel = document.getElementById(`panel-${name}`);
         if (panel) panel.classList.add('hidden');
     });
+    const legacyRemoteUi = document.getElementById('legacy-remote-ui');
+    if (legacyRemoteUi) legacyRemoteUi.classList.remove('hidden');
+    document.getElementById('wpp-master-control-area')?.classList.add('hidden');
     const remotePanel = document.getElementById('panel-remote');
     if (remotePanel) {
         remotePanel.classList.remove('hidden');
@@ -1138,6 +1141,10 @@ function renderQueue() {
 }
 
 function selectSlide(index) {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        sendWppRemoteCommand('SELECT_SLIDE', { index: Number(index) });
+        return;
+    }
     turnOffCamera(); 
     
     actionStates.clear = false;
@@ -1172,6 +1179,10 @@ function selectSlide(index) {
 }
 
 function toggleAction(action) {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        if (['clear', 'black', 'logo'].includes(action)) sendWppRemoteCommand('TOGGLE_ACTION', { target: action });
+        return;
+    }
     actionStates[action] = !actionStates[action];
     if (action === 'clear') {
         if(actionStates.clear) { actionStates.black = false; actionStates.logo = false; }
@@ -1336,6 +1347,7 @@ function broadcastState() {
     // Jangan kirim state default (misalnya background hitam) sebelum role Operator dipilih.
     if (currentAppAccessMode !== 'operator') return;
     if (new URLSearchParams(window.location.search).get('remote') === '1') return;
+    if (typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode()) return;
     const currentSlide = activeSlides[activeSlideIndex] || null;
     const nextSlide = activeSlides[activeSlideIndex + 1] || null;
     const sentAt = Math.max(Date.now(), lastBroadcastAt + 1);
@@ -1388,11 +1400,12 @@ function broadcastState() {
             });
         }
     }
+    if (typeof publishWppLiveState === 'function') publishWppLiveState(payload);
 }
 
 function initPeer() {
-    // Peer master hanya untuk workspace Operator dan tidak dibuat saat halaman role dipilih.
-    if (currentAppAccessMode !== 'operator' || peer) return;
+    // PeerJS hanya untuk PC Operator Master dan output lama; Remote Multi-Device tidak membuat Peer Master lokal.
+    if (currentAppAccessMode !== 'operator' || peer || (typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode())) return;
     peer = new Peer();
     peer.on('open', (id) => {
         myPeerId = id;
@@ -1489,6 +1502,11 @@ function connectToRemoteTarget() {
 }
 
 function navigateSlide(direction) {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        if (direction === 'down') sendWppRemoteCommand('NEXT_SLIDE', {});
+        else if (direction === 'up') sendWppRemoteCommand('PREV_SLIDE', {});
+        return;
+    }
     if (currentMode === 'sermon' && sermonSlidesArray.length > 0) {
         let nextIdx = currentSermonIndex;
         if (direction === 'down') {
@@ -2057,6 +2075,8 @@ window.addEventListener('keydown', (e) => {
         toggleAction('black');
     } else if (e.key.toLowerCase() === 'l') {
         toggleAction('logo');
+    } else if (e.key.toLowerCase() === 'k' && typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        toggleLiveCamera();
     }
 });
 

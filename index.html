@@ -43,6 +43,11 @@
     </div>
   </div>
 
+  <div id="wpp-remote-banner" class="hidden fixed z-[130] top-2 left-1/2 -translate-x-1/2 rounded-xl border border-gray-700 bg-gray-900/95 px-3 py-2 shadow-xl text-gray-100">
+    <div id="wpp-remote-banner-title" class="text-[11px] font-bold">Remote Operator</div>
+    <div id="wpp-remote-banner-detail" class="text-[10px] opacity-80 mt-0.5">Menunggu Master</div>
+  </div>
+
   <!-- MODAL KONFIRMASI KUSTOM (PENGGANTI CONFIRM) -->
   <div id="confirm-modal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center z-[150] p-4 backdrop-blur-sm">
     <div class="bg-gray-900 border border-gray-800 p-6 rounded-2xl w-full max-w-sm text-center shadow-2xl">
@@ -944,13 +949,34 @@
         <div id="panel-remote" class="flex flex-col h-full p-4 hidden">
      <div class="mb-3 flex items-center justify-between gap-2">
       <h2 class="text-xs font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-2">
-       <i data-lucide="radio" class="w-4 h-4 text-amber-400"></i> Remote Firebase Cloud
+       <i data-lucide="radio" class="w-4 h-4 text-amber-400"></i> Mode Master & Remote
       </h2>
       <button onclick="signOutUser()" class="text-[9px] text-gray-500 hover:text-rose-400 border border-gray-800 rounded px-2 py-1 flex items-center gap-1">
        <i data-lucide="log-out" class="w-3 h-3"></i> Keluar
       </button>
      </div>
-     <div class="space-y-3 text-xs overflow-y-auto scrollbar-thin pr-1">
+     <div id="wpp-master-control-area" class="space-y-3 text-xs overflow-y-auto scrollbar-thin pr-1">
+      <div class="bg-gray-800/50 border border-gray-700 rounded-lg p-3">
+       <div class="flex items-center justify-between gap-2">
+        <span class="text-gray-300 font-semibold">Mode Master & Remote</span>
+        <span id="wpp-master-badge" class="px-2 py-1 rounded-full text-[10px] font-bold bg-gray-900 text-gray-400 border border-gray-700">MASTER OFFLINE</span>
+       </div>
+       <p id="wpp-master-status" class="mt-2 text-[10px] text-gray-500 leading-relaxed">Aktifkan sesi Master pada komputer operator yang menjadi pusat kendali.</p>
+       <button id="wpp-master-toggle-button" type="button" onclick="wppToggleMasterSession()" class="w-full mt-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 transition">Mulai Sesi Master</button>
+       <button id="wpp-copy-remote-link" type="button" onclick="wppCopyRemoteLink()" class="w-full mt-2 rounded-lg bg-sky-950/50 hover:bg-sky-900/60 border border-sky-900/70 text-sky-300 font-medium py-2 transition">Salin Link Mode Remote Operator</button>
+      </div>
+      <div class="bg-gray-900/60 border border-gray-800 rounded-lg p-3">
+       <div class="flex items-center justify-between gap-2 mb-2">
+        <span class="text-[10px] font-bold uppercase tracking-wider text-gray-300">Perangkat Remote</span>
+        <span class="text-[9px] text-gray-600">Persetujuan & izin</span>
+       </div>
+       <div id="wpp-device-list" class="space-y-2">
+        <p class="text-[11px] text-gray-500 py-3 text-center">Belum ada perangkat yang meminta koneksi.</p>
+       </div>
+       <p class="text-[9px] text-gray-600 leading-relaxed mt-2">Catatan: katalog background dan video berasal dari PC Master. PDF saat ini masih tersimpan lokal di ruang WL/Pengkhotbah dan belum menjadi sumber presentasi Operator. Pemutar audio mandiri belum tersedia.</p>
+      </div>
+     </div>
+     <div id="legacy-remote-ui" class="hidden space-y-3 text-xs overflow-y-auto scrollbar-thin pr-1">
       <div class="bg-gray-800/50 border border-gray-700 rounded-lg p-3">
        <div class="flex items-center justify-between gap-2">
         <span class="text-gray-400 font-medium">Status ruang remote</span>
@@ -1345,6 +1371,7 @@
   <script src="./js/outputs.js"></script>
   <script src="./js/main.js"></script>
   <script src="./js/assistant-pdf.js"></script>
+  <script src="./js/multi-device-engine.js?v=20261217-stage1-2"></script>
   <script src="./js/tutorial.js?v=20261215-wlspotlight-v5"></script>
 
   <!-- Helper OBS asli dipertahankan; akan dipindahkan ke modul outputs.js pada tahap pemecahan JS. -->

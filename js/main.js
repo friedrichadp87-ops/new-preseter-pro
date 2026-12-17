@@ -77,6 +77,7 @@ function showAppModeSelection() {
     const query = new URLSearchParams(window.location.search);
     if (isOutputView() || query.get('remote') === '1') return;
     currentAppAccessMode = '';
+    document.body.classList.remove('wpp-remote-operator-mode');
     if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
     document.getElementById('operator-app-header')?.classList.add('hidden');
     document.getElementById('operator-app-main')?.classList.add('hidden');
@@ -93,6 +94,8 @@ function showAppModeSelection() {
 function enterAppMode(mode) {
     const selectedMode = mode === 'assistant' ? 'assistant' : 'operator';
     currentAppAccessMode = selectedMode;
+    const multiRemoteMode = typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode();
+    document.body.classList.toggle('wpp-remote-operator-mode', selectedMode === 'operator' && multiRemoteMode);
     document.getElementById('mode-selection-screen')?.classList.add('hidden');
     const operatorSwitch = document.getElementById('operator-mode-switch');
     const assistantWorkspace = document.getElementById('assistant-workspace');
@@ -105,15 +108,27 @@ function enterAppMode(mode) {
             operatorSwitch.classList.remove('hidden');
             operatorSwitch.classList.add('flex');
         }
-        // Peer dan remote cloud hanya aktif setelah Operator benar-benar dipilih.
-        if (typeof initPeer === 'function') initPeer();
-        if (typeof startRemoteCloudControl === 'function') startRemoteCloudControl();
+        // Satu dashboard Operator dipakai oleh Master maupun perangkat Remote.
+        // Remote memakai URL multiRemote=1 dan meneruskan klik ke PC Master.
+        if (!(typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode()) && typeof initPeer === 'function') initPeer();
+        if (typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode()) {
+            if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
+            if (typeof startWppMultiDeviceEngine === 'function') startWppMultiDeviceEngine('remote_operator');
+        } else {
+            if (typeof startRemoteCloudControl === 'function') startRemoteCloudControl();
+            if (typeof startWppMultiDeviceEngine === 'function') startWppMultiDeviceEngine('operator');
+        }
         showToast('Mode Operator', 'Dashboard utama WebPresenter Pro siap digunakan.', 'success');
         return;
     }
 
     document.getElementById('operator-app-header')?.classList.add('hidden');
     document.getElementById('operator-app-main')?.classList.add('hidden');
+    if (typeof wppStopMasterSession === 'function' && wppIsMaster) {
+        wppStopMasterSession().finally(() => stopWppMultiDeviceEngine());
+    } else if (typeof stopWppMultiDeviceEngine === 'function') {
+        stopWppMultiDeviceEngine();
+    }
     if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
     if (operatorSwitch) {
         operatorSwitch.classList.add('hidden');
@@ -270,6 +285,13 @@ function renderWorshipMotionPanel() {
 }
 
 function saveWorshipMotionSettings() {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        wppQueueRemoteSetting('SET_MOTION_SETTING', { key: 'bundle', value: {
+            enabled: worshipMotionEnabled !== false, preset: worshipMotionPreset,
+            duration: worshipMotionDuration, trigger: worshipMotionTrigger
+        }});
+        return;
+    }
     queueSettingsCloudUpdate({
         worshipMotionEnabled: worshipMotionEnabled !== false,
         worshipMotionPreset: worshipMotionPreset,
@@ -282,6 +304,10 @@ function saveWorshipMotionSettings() {
 
 function selectWorshipMotionPreset(preset) {
     if (!Object.prototype.hasOwnProperty.call(WORSHIP_MOTION_PRESETS, preset)) return;
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        sendWppRemoteCommand('SET_MOTION_SETTING', { key: 'preset', value: preset });
+        return;
+    }
     worshipMotionPreset = preset;
     worshipMotionTarget = 'jemaat';
     worshipMotionConfigOpen = true;
@@ -291,12 +317,20 @@ function selectWorshipMotionPreset(preset) {
 }
 
 function changeWorshipMotionEnabled(enabled) {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        sendWppRemoteCommand('SET_MOTION_SETTING', { key: 'enabled', value: Boolean(enabled) });
+        return;
+    }
     worshipMotionEnabled = Boolean(enabled);
     renderWorshipMotionPanel();
     saveWorshipMotionSettings();
 }
 
 function changeWorshipMotionDuration(value) {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        wppQueueRemoteSetting('SET_MOTION_SETTING', { key: 'duration', value: Number(value) });
+        return;
+    }
     const parsed = Number(value);
     worshipMotionDuration = Number.isFinite(parsed)
         ? Math.max(200, Math.min(1500, Math.round(parsed / 50) * 50))
@@ -306,6 +340,10 @@ function changeWorshipMotionDuration(value) {
 }
 
 function changeWorshipMotionTrigger(trigger) {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        sendWppRemoteCommand('SET_MOTION_SETTING', { key: 'trigger', value: trigger });
+        return;
+    }
     worshipMotionTrigger = trigger === 'song-start' ? 'song-start' : 'every-slide';
     renderWorshipMotionPanel();
     saveWorshipMotionSettings();
@@ -322,6 +360,13 @@ function previewWorshipMotion() {
 }
 
 function applyWorshipMotionSettings() {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        sendWppRemoteCommand('SET_MOTION_SETTING', { key: 'bundle', value: {
+            enabled: worshipMotionEnabled !== false, preset: worshipMotionPreset,
+            duration: worshipMotionDuration, trigger: worshipMotionTrigger
+        }});
+        return;
+    }
     if (!WORSHIP_MOTION_PRESETS[worshipMotionPreset]) {
         showToast('Pilih efek dahulu', 'Pilih salah satu preset Motion Grafis sebelum mengatur pemakaiannya.', 'info');
         return;
@@ -331,7 +376,10 @@ function applyWorshipMotionSettings() {
 }
 
 function changeFontSize(target, value) {
-
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        wppQueueRemoteSetting('SET_FONT_SIZE', { target, value: String(value) });
+        return;
+    }
     if (target === 'jemaat') {
         fontSizeJemaat = value;
         document.getElementById('lbl-size-jemaat').textContent = value + 'vh';
@@ -345,12 +393,25 @@ function changeFontSize(target, value) {
 }
 
 function updateChurchName(val) {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        wppQueueRemoteSetting('SET_CHURCH_NAME', { value: String(val || '') });
+        return;
+    }
     currentChurchName = val.trim() || 'WEBPRESENTER';
     queueSettingsCloudUpdate({ churchName: currentChurchName });
     broadcastState();
 }
 
 function switchTab(tabName) {
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+        const remoteActions = {
+            alkitab: 'OPEN_BIBLE',
+            lagu: 'OPEN_SONGS',
+            media: 'OPEN_BACKGROUND',
+            pengaturan: 'OPEN_SYSTEM_SETTINGS'
+        };
+        if (remoteActions[tabName]) sendWppRemoteCommand(remoteActions[tabName], {});
+    }
     const tabs = ['alkitab', 'lagu', 'khotbah', 'warta', 'playlist', 'media', 'motion', 'remote', 'pengaturan'];
     tabs.forEach(t => {
         const btn = document.getElementById(`btn-tab-${t}`);
