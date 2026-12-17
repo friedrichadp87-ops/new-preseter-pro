@@ -525,10 +525,21 @@ function getFriendlyAuthError(error) {
                         showToast('Sinkronisasi Cloud', `Login berhasil, tetapi data gagal dimuat: ${error.message}`, 'error');
                     }
                     const query = new URLSearchParams(window.location.search);
-                    if (!isOutputView() && query.get('remote') !== '1' && !currentAppAccessMode) {
+
+                    // Halaman Remote khusus tidak melewati pemilihan Mode Operator.
+                    // Aktifkan listener Firebase setelah login/profil tervalidasi agar
+                    // tombol Remote benar-benar mengirim perintah ke komputer Master.
+                    if (query.get('remote') === '1') {
+                        if (typeof startRemoteCloudControl === 'function') {
+                            startRemoteCloudControl();
+                        }
+                    } else if (!isOutputView() && !currentAppAccessMode) {
                         showAppModeSelection();
                     }
                 } else {
+                    if (typeof stopRemoteCloudControl === 'function') {
+                        stopRemoteCloudControl();
+                    }
                     currentUser = null;
                     userLoggedIn = false;
                     obsOverlayToken = '';
