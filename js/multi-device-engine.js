@@ -185,6 +185,29 @@ function wppUpdateUi() {
     wppRenderDeviceList();
     if (isWppRemoteDevice()) {
         const approved = wppRemoteStatus === 'approved';
+        const slideAllowed = approved && wppRemotePermissions.slides === true;
+        const bibleAllowed = approved && wppRemotePermissions.bible === true;
+        ['btn-action-clear', 'btn-action-black', 'btn-action-logo'].forEach(id => {
+            const control = document.getElementById(id);
+            if (control) control.disabled = !slideAllowed;
+        });
+        const slideQueue = document.getElementById('slides-queue-container');
+        if (slideQueue) {
+            slideQueue.style.pointerEvents = slideAllowed ? '' : 'none';
+            slideQueue.style.opacity = slideAllowed ? '' : '0.45';
+        }
+        [['panel-alkitab', bibleAllowed], ['panel-lagu', slideAllowed], ['panel-playlist', slideAllowed], ['panel-khotbah', slideAllowed]].forEach(([id, allowed]) => {
+            const panelNode = document.getElementById(id);
+            if (!panelNode) return;
+            panelNode.querySelectorAll('button, input, select, textarea').forEach(control => {
+                if (control.type === 'file') { control.disabled = true; return; }
+                control.disabled = !allowed;
+            });
+            if (id === 'panel-khotbah') {
+                const destructive = panelNode.querySelector('button[onclick="clearSermonSlides()"]');
+                if (destructive) destructive.disabled = true;
+            }
+        });
         const settingsPanel = document.getElementById('panel-pengaturan');
         const settingsAllowed = approved && wppRemotePermissions.systemSettings === true;
         if (settingsPanel) {
@@ -525,6 +548,9 @@ async function wppExecuteMasterAction(action, payload) {
             return applyBg('video', item.data);
         }
         case 'OPEN_BIBLE': return switchTab('alkitab');
+        case 'SELECT_BIBLE_TRANSLATION':
+            if (!Array.isArray(bibleTranslations) || !bibleTranslations.some(item => item.id === payload.translationId)) throw new Error('Terjemahan Alkitab tidak ditemukan pada akun Master.');
+            return changeBibleTranslation(payload.translationId);
         case 'SHOW_BIBLE_VERSE':
             if (!payload || typeof payload.kitab !== 'string' || !payload.kitab || !Number.isFinite(Number(payload.pasal))) throw new Error('Referensi ayat tidak valid.');
             return loadVerseToQueue(payload);
@@ -884,7 +910,8 @@ function wppUpdateRemoteMediaGallery(container) {
     items.forEach(item => {
         const button = document.createElement('button'); button.type = 'button';
         button.className = 'bg-gray-800 p-2 rounded-lg border border-gray-700 hover:border-purple-500 transition text-left';
-        button.disabled = wppRemoteStatus !== 'approved' || wppRemotePermissions.background !== true;
+        const permission = item.type === 'video' ? 'mediaAudio' : 'background';
+        button.disabled = wppRemoteStatus !== 'approved' || wppRemotePermissions[permission] !== true;
         const name = document.createElement('span'); name.className = 'block text-[10px] text-gray-200 truncate'; name.textContent = item.name || 'Background';
         const type = document.createElement('span'); type.className = 'block text-[9px] text-gray-500 mt-1'; type.textContent = item.type === 'video' ? 'Video · PC Master' : 'Gambar · PC Master';
         button.append(name, type);
