@@ -340,6 +340,7 @@ async function wppExecuteMasterAction(action, payload) {
         case 'CAMERA_OFF': return turnOffCamera();
         case 'SELECT_BACKGROUND': {
             if (payload.backgroundId) {
+                if (payload.backgroundId === 'current' && configBg?.value) return applyBg(configBg.type, configBg.value);
                 const item = (mediaGalleryArray || []).find(entry => 'library:' + entry.id === payload.backgroundId);
                 if (!item) throw new Error('Background tidak ditemukan di galeri PC Master.');
                 return applyBg(item.type, item.data);
@@ -576,6 +577,9 @@ async function wppExecuteMasterAction(action, payload) {
 async function wppPublishMasterCatalog() {
     if (!wppIsMaster || !wppSessionRef) return;
     const backgrounds = (mediaGalleryArray || []).map(item => ({ id: 'library:' + item.id, name: item.name || 'Background', type: item.type === 'video' ? 'video' : 'image' }));
+    if (configBg && ['image', 'video'].includes(configBg.type) && configBg.value && !backgrounds.some(item => item.type === configBg.type && item.id === 'current')) {
+        backgrounds.unshift({ id: 'current', name: 'Background Aktif di PC Master', type: configBg.type });
+    }
     const videos = backgrounds.filter(item => item.type === 'video');
     let cameras = [{ id: 'default', name: 'Kamera PC Master' }];
     try {
@@ -591,11 +595,12 @@ function wppBuildLiveState(payload = {}) {
     const slide = activeSlides?.[activeSlideIndex] || null;
     const verse = currentMode === 'bible' ? String(slide?.displayReference || slide?.reference || slide?.header || '') : '';
     const background = (mediaGalleryArray || []).find(item => item.type === configBg?.type && item.data === configBg?.value);
+    const currentBackgroundId = background ? 'library:' + background.id : (['image', 'video'].includes(configBg?.type) ? 'current' : (configBg?.type || 'color'));
     return {
         mode: currentMode || payload.currentMode || '', songId: activeSongTitle || '',
         slideIndex: Number.isInteger(activeSlideIndex) ? activeSlideIndex : -1,
         totalSlides: Array.isArray(activeSlides) ? activeSlides.length : 0,
-        cameraOn: Boolean(isCameraLive), backgroundId: background ? 'library:' + background.id : (configBg?.type || 'color'),
+        cameraOn: Boolean(isCameraLive), backgroundId: currentBackgroundId,
         bibleRef: verse, pdfName: '', pdfPage: 1, audioPlaying: false, updatedAt: firebase.database.ServerValue.TIMESTAMP
     };
 }
