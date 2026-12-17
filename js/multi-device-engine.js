@@ -81,7 +81,11 @@ function wppUpdateUi() {
     if (banner && isWppRemoteDevice()) {
         banner.classList.remove('hidden');
         if (wppRemoteStatus === 'approved') {
-            title.textContent = 'Remote Operator · Terhubung'; detail.textContent = (wppRemoteMasterName || 'PC Master') + ' · Status Live tersinkronisasi';
+            title.textContent = 'Remote Operator · Terhubung';
+            const live = wppSessionData?.liveState || {};
+            const slide = Number(live.slideIndex) >= 0 ? (' · Slide ' + (Number(live.slideIndex) + 1) + '/' + Number(live.totalSlides || 0)) : '';
+            const mode = live.mode ? (' · ' + live.mode) : '';
+            detail.textContent = (wppRemoteMasterName || 'PC Master') + mode + slide;
             banner.className = 'fixed z-[130] top-2 left-1/2 -translate-x-1/2 max-w-[min(94vw,620px)] w-max rounded-xl border border-emerald-800 bg-emerald-950/95 px-3 py-2 shadow-xl text-emerald-100';
         } else if (wppRemoteStatus === 'pending') {
             title.textContent = 'Remote Operator · Menunggu persetujuan'; detail.textContent = (wppRemoteMasterName || 'PC Master') + ' perlu menyetujui perangkat ini.';
@@ -196,6 +200,13 @@ function wppHandleRemoteSessionUpdate() {
     const master = wppSessionData?.master;
     wppRemoteMasterName = master?.deviceName || '';
     if (!wppSessionData || wppSessionData.ownerUid !== currentUser?.uid || !wppIsMasterOnline()) {
+        if (master?.status === 'online' && wppSessionData?.presence?.master?.[master.deviceId]?.online === false) {
+            const expectedDeviceId = master.deviceId;
+            wppSessionRef.child('master').transaction(existing => {
+                if (!existing || existing.deviceId !== expectedDeviceId || existing.status !== 'online') return;
+                return Object.assign({}, existing, { status: 'offline', lastSeen: wppNow() });
+            }, undefined, false).catch(() => {});
+        }
         wppRemoteStatus = 'offline'; wppRemoteDeviceRecord = null; wppRemotePermissions = {}; return;
     }
     if (master.deviceId === remoteDeviceId) { wppRemoteStatus = 'offline'; return; }
@@ -358,6 +369,17 @@ function wppStopMasterHeartbeat() {
 }
 
 async function wppStartMasterSession() {
+    // Satu klik dari Operator memberi browser aktivasi interaksi media untuk sesi ini.
+    try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+            const audioContext = new AudioContextClass();
+            await audioContext.resume();
+            await audioContext.close();
+        }
+    } catch (unlockError) {
+        console.info('Audio unlock tidak tersedia atau tidak diperlukan pada browser ini.', unlockError);
+    }
     if (currentAppAccessMode !== 'operator' || !firebaseActive || !currentUser || !activeGerejaId) {
         showToast('Master Tidak Dapat Dimulai', 'Pilih Mode Operator dan pastikan profil GKIN HUB memiliki gerejaId aktif.', 'warning'); return;
     }
@@ -465,6 +487,9 @@ async function wppExecuteMasterAction(action, payload) {
             let state = 'unknown';
             try { if (navigator.permissions?.query) state = (await navigator.permissions.query({ name: 'camera' })).state; } catch (_) {}
             if (state === 'denied') { showToast('Izin Kamera Master Ditolak', 'Izinkan kamera situs melalui pengaturan browser PC Master.', 'warning'); return; }
+            if (state === 'prompt' || state === 'unknown') {
+                showToast('Izin Kamera PC Master', 'Browser PC Master mungkin menampilkan permintaan izin kamera. Pastikan izin diberikan pada komputer Master, bukan HP Remote.', 'warning');
+            }
             const started = await turnOnCamera();
             if (!started) showToast('Kamera Master Belum Aktif', 'Periksa izin kamera browser dan perangkat kamera di PC Master.', 'warning');
             return started;
@@ -560,8 +585,14 @@ function wppStartSessionListener() {
         else {
             const master = wppSessionData?.master;
             wppIsMaster = Boolean(master && master.deviceId === remoteDeviceId && master.status === 'online');
-            if (wppIsMaster) { wppAttachMasterCommandListener(); wppStartMasterHeartbeat(); wppPublishMasterCatalog(); wppPublishLiveState(); }
-            else { wppStopMasterHeartbeat(); wppDetachMasterCommandListener(); }
+            if (wppIsMaster && master && master.deviceId === remoteDeviceId && master.status === 'online') {
+                wppAttachMasterCommandListener();
+                wppStartMasterHeartbeat();
+            } else {
+                wppIsMaster = false;
+                wppStopMasterHeartbeat();
+                wppDetachMasterCommandListener();
+            }
         }
         wppUpdateUi();
     };
