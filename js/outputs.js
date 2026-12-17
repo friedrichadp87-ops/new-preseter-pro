@@ -307,6 +307,9 @@ function updateRemotePanel() {
 
     const fresh = isRemoteSessionFresh(remoteSessionData);
     if (remoteCameraBtn) remoteCameraBtn.disabled = !fresh;
+    if (typeof updateCameraButtonUI === 'function' && currentAppAccessMode === 'operator') {
+        updateCameraButtonUI();
+    }
     if (remoteMasterActive && fresh) {
         badge.className = 'px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-800 text-[9px] text-emerald-400';
         badge.textContent = 'MASTER AKTIF';
@@ -442,6 +445,10 @@ function startRemoteCloudControl() {
         const cameraBtn = document.getElementById('btn-remote-camera');
         const cameraLabel = document.getElementById('txt-remote-camera');
         const cameraActive = state.cameraLive === true || (state.bg && state.bg.type === 'camera');
+        remoteMasterCameraLive = Boolean(cameraActive);
+        if (typeof updateCameraButtonUI === 'function' && currentAppAccessMode === 'operator') {
+            updateCameraButtonUI();
+        }
 
         if (cameraBtn) {
             cameraBtn.setAttribute('aria-pressed', cameraActive ? 'true' : 'false');

@@ -87,6 +87,7 @@
     let remoteLivePreviewCallback = null;
     let remoteSessionData = null;
     let remoteMasterActive = false;
+    let remoteMasterCameraLive = false;
     let remoteHeartbeatTimer = null;
     let remoteStatusTimer = null;
     let lastHandledRemoteCommandId = '';

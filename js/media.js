@@ -1,10 +1,29 @@
 /* WebPresenter Pro — camera, sermon slides, media gallery, and live background controls. fileToBase64() is shared from songs.js. */
 
+function hasRemoteMasterOnAnotherDevice() {
+    return typeof isRemoteSessionFresh === 'function' &&
+        isRemoteSessionFresh(remoteSessionData) &&
+        remoteSessionData.masterDeviceId !== remoteDeviceId;
+}
+
 function updateCameraButtonUI() {
     const btn = document.getElementById('btn-camera-live');
     const txt = document.getElementById('txt-camera-live');
     if (!btn || !txt) return;
 
+    // Jika komputer lain sedang menjadi Master, tombol ini adalah remote camera
+    // dan tidak boleh meminta webcam perangkat pengendali.
+    if (hasRemoteMasterOnAnotherDevice()) {
+        btn.className = remoteMasterCameraLive
+            ? "bg-rose-700 text-white border border-rose-600 rounded-xl py-3 flex flex-col items-center justify-center gap-1 transition shadow-lg shadow-rose-950"
+            : "bg-sky-950 hover:bg-sky-900 text-sky-300 border border-sky-800 rounded-xl py-3 flex flex-col items-center justify-center gap-1 transition";
+        txt.textContent = remoteMasterCameraLive ? "Kamera PC On" : "Kamera PC Off";
+        btn.title = "Mengendalikan kamera komputer Master, bukan kamera Chromebook ini.";
+        btn.setAttribute('aria-pressed', remoteMasterCameraLive ? 'true' : 'false');
+        return;
+    }
+
+    btn.title = "Mengaktifkan atau mematikan kamera pada komputer ini.";
     if (isCameraLive) {
         btn.className = "bg-rose-600 text-white border border-rose-500 rounded-xl py-3 flex flex-col items-center justify-center gap-1 transition shadow-lg shadow-rose-950";
         txt.textContent = "Kamera On";
@@ -17,6 +36,12 @@ function updateCameraButtonUI() {
 }
 
 function toggleLiveCamera() {
+    // Pada perangkat pengendali, selalu kirim perintah ke Master aktif.
+    // Jangan membaca getUserMedia dari perangkat yang sedang me-remote.
+    if (hasRemoteMasterOnAnotherDevice()) {
+        sendCloudRemoteCommand('camera');
+        return;
+    }
     if (isCameraLive) {
         turnOffCamera();
         return;
@@ -25,6 +50,11 @@ function toggleLiveCamera() {
 }
 
 async function turnOnCamera() {
+    // Pengaman tambahan: perangkat non-Master tidak boleh pernah meminta kamera lokal.
+    if (hasRemoteMasterOnAnotherDevice()) {
+        sendCloudRemoteCommand('camera');
+        return false;
+    }
     // Kamera hanya boleh diminta oleh workspace Operator/master, bukan halaman Remote atau output.
     const query = new URLSearchParams(window.location.search);
     if (currentAppAccessMode !== 'operator' || query.get('remote') === '1' || query.has('view')) {
