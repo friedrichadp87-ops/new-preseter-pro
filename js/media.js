@@ -255,6 +255,10 @@ function updateSermonDisplayClearButtonUI() {
     }
 
     async function clearSermonSlides() {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            showToast('Koleksi Khotbah PC Master', 'Slide khotbah dikelola dari komputer Master.', 'warning');
+            return;
+        }
         if (await customConfirm("Hapus Slide", "Apakah Anda yakin ingin menghapus semua gambar slide khotbah? Memori browser akan dikosongkan.")) {
             let transaction = sermonDb.transaction("sermon_slides", "readwrite");
             let store = transaction.objectStore("sermon_slides");
@@ -277,6 +281,11 @@ function updateSermonDisplayClearButtonUI() {
     }
 
     async function handleSermonUpload(event) {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            showToast('Koleksi Khotbah PC Master', 'Unggah slide khotbah dari komputer Master, lalu pilih slide dari katalog bersama.', 'warning');
+            if (event?.target) event.target.value = '';
+            return;
+        }
         const files = Array.from(event.target.files);
         if (files.length === 0) return;
 
