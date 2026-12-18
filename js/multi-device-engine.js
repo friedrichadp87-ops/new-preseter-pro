@@ -646,6 +646,22 @@ async function wppStartMasterSession(options = {}) {
             }
         }
 
+        // Refresh the visible lease after rollback. If Firebase could not
+        // confirm the rollback, mark only this local session offline so the UI
+        // never reports "Master aktif di perangkat ini" while wppIsMaster=false.
+        if (leaseCommitted) {
+            try {
+                const latestSnapshot = await masterRef.once('value');
+                wppMasterRecord = latestSnapshot.val() || null;
+            } catch (refreshError) {
+                console.warn('Status Master terbaru belum dapat dibaca setelah rollback.', refreshError);
+            }
+        }
+        if (wppMasterRecord?.deviceId === remoteDeviceId &&
+            wppMasterRecord?.sessionId === WPP_MASTER_TAB_ID) {
+            wppMasterRecord = Object.assign({}, wppMasterRecord, { status: 'offline' });
+        }
+
         wppIsMaster = false;
         wppStopMasterHeartbeat();
         wppDetachMasterCommandListener();
@@ -655,6 +671,11 @@ async function wppStartMasterSession(options = {}) {
         if (localStorage.getItem(WPP_MASTER_TAB_LOCK_KEY) === WPP_MASTER_TAB_ID) {
             localStorage.removeItem(WPP_MASTER_TAB_LOCK_KEY);
         }
+
+        const otherMasterStillOnline = wppMasterIsFresh(wppMasterRecord) &&
+            wppMasterRecord?.deviceId !== remoteDeviceId;
+        wppRemoteStatus = otherMasterStillOnline ? 'connected' : 'offline';
+        if (otherMasterStillOnline) wppAttachRemoteListeners();
 
         if (wppMasterOnDisconnectRef && leaseRolledBack) {
             await wppMasterOnDisconnectRef.onDisconnect().cancel().catch(() => {});
