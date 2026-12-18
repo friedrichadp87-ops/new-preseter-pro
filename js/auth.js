@@ -535,7 +535,9 @@ function getFriendlyAuthError(error) {
                     if (typeof stopRemoteCloudControl === 'function') {
                         stopRemoteCloudControl();
                     }
-                    if (typeof stopWppMultiDeviceEngine === 'function') stopWppMultiDeviceEngine();
+                    if (typeof stopWppMultiDeviceEngine === 'function') {
+                        stopWppMultiDeviceEngine({ preserveOnDisconnect: Boolean(wppIsMaster) });
+                    }
                     currentUser = null;
                     userLoggedIn = false;
                     obsOverlayToken = '';
