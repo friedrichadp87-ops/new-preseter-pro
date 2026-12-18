@@ -13,9 +13,49 @@ const ASSISTANT_PDF_DB_NAME = 'WebPresenterPdfDB';
 const ASSISTANT_PDF_DB_VERSION = 1;
 const ASSISTANT_PDF_STORE_NAME = 'documents';
 const ASSISTANT_PDF_MAX_BYTES = 25 * 1024 * 1024;
+const ASSISTANT_PDF_LIBRARY_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
 const ASSISTANT_PDF_WORKER_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+let assistantPdfLibraryPromise = null;
 
 function assistantPdfElement(id) { return document.getElementById(id); }
+
+function assistantPdfLoadLibrary() {
+    if (window.pdfjsLib) {
+        assistantPdfInitialize();
+        return Promise.resolve(window.pdfjsLib);
+    }
+    if (assistantPdfLibraryPromise) return assistantPdfLibraryPromise;
+
+    assistantPdfLibraryPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = ASSISTANT_PDF_LIBRARY_URL;
+        script.async = true;
+        script.onload = () => {
+            if (!window.pdfjsLib) {
+                assistantPdfLibraryPromise = null;
+                script.remove();
+                reject(new Error('Mesin pembaca PDF gagal diinisialisasi.'));
+                return;
+            }
+            try {
+                assistantPdfInitialize();
+                resolve(window.pdfjsLib);
+            } catch (error) {
+                assistantPdfLibraryPromise = null;
+                script.remove();
+                reject(error);
+            }
+        };
+        script.onerror = () => {
+            assistantPdfLibraryPromise = null;
+            script.remove();
+            reject(new Error('Library PDF.js tidak dapat dimuat. Periksa koneksi internet.'));
+        };
+        document.head.appendChild(script);
+    });
+
+    return assistantPdfLibraryPromise;
+}
 
 function assistantPdfSetStatus(message, theme) {
     const status = assistantPdfElement('assistant-pdf-status');
@@ -259,7 +299,8 @@ async function assistantPdfUpload(event) {
 async function openAssistantPdfDocument(file) {
     if (!file || !file.blob) return;
     try {
-        assistantPdfInitialize();
+        assistantPdfSetStatus('Memuat mesin pembaca PDF...', '');
+        await assistantPdfLoadLibrary();
         assistantPdfSetStatus('Membuka ' + file.name + ' dari penyimpanan tablet...', '');
         const bytes = await file.blob.arrayBuffer();
         const loadingTask = window.pdfjsLib.getDocument({ data: bytes });
