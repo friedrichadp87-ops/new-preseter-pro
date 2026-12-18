@@ -613,12 +613,23 @@ async function wppStartMasterSession(options = {}) {
             catch (peerError) { console.warn('PeerJS Master belum siap; presentasi tetap dapat berjalan tanpa kamera WebRTC.', peerError); }
         }
 
-        await Promise.all([
-            wppPublishMasterCatalog(),
-            Promise.resolve().then(() => {
-                if (typeof broadcastState === 'function') broadcastState();
-            })
-        ]);
+        // Catalog and overlay/live-state publishing are best-effort side effects.
+        // A transient overlay error must never roll back a successfully acquired Master lease.
+        try {
+            await wppPublishMasterCatalog();
+        } catch (catalogError) {
+            console.warn('Master aktif, tetapi katalog belum berhasil disinkronkan.', catalogError);
+        }
+
+        try {
+            if (typeof safeBroadcastState === 'function') {
+                safeBroadcastState('aktivasi Master');
+            } else if (typeof broadcastState === 'function') {
+                broadcastState();
+            }
+        } catch (broadcastError) {
+            console.warn('Master aktif, tetapi sinkronisasi live state/overlay gagal.', broadcastError);
+        }
         if (!options.automatic) showToast('Master Aktif', 'PC ini sekarang menjadi pusat kendali. Perangkat dengan akun yang sama langsung dapat terhubung.', 'success');
         return true;
     } catch (error) {
