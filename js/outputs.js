@@ -327,327 +327,41 @@ function applyObsOverlayBackground(bgObj) {
     wrapper.style.background = '#00ff00';
 }
 
+/* Compatibility adapters for the retired link-based Remote transport.
+   The active implementation lives in multi-device-engine.js at rooms/{uid}. */
 function activateDedicatedRemoteLayout() {
-    if (new URLSearchParams(window.location.search).get('remote') !== '1') return;
-
-    const header = document.querySelector('body > header');
-    const main = document.querySelector('body > main');
-    if (header) header.classList.add('hidden');
-    if (!main) return;
-
-    const children = Array.from(main.children);
-    const nav = children[0];
-    const sidePanel = children[1];
-    const centerPanel = children[2];
-    const previewPanel = children[3];
-
-    if (nav) nav.classList.add('hidden');
-    if (centerPanel) centerPanel.classList.add('hidden');
-    if (previewPanel) previewPanel.classList.add('hidden');
-    if (sidePanel) {
-        sidePanel.className = 'w-full max-w-xl mx-auto bg-gray-950 flex flex-col overflow-hidden min-h-screen';
-    }
-
-    ['alkitab', 'lagu', 'khotbah', 'playlist', 'media', 'pengaturan'].forEach(name => {
-        const panel = document.getElementById(`panel-${name}`);
-        if (panel) panel.classList.add('hidden');
-    });
-    const legacyRemoteUi = document.getElementById('legacy-remote-ui');
-    if (legacyRemoteUi) legacyRemoteUi.classList.remove('hidden');
-    document.getElementById('wpp-master-control-area')?.classList.add('hidden');
-    const remotePanel = document.getElementById('panel-remote');
-    if (remotePanel) {
-        remotePanel.classList.remove('hidden');
-        remotePanel.className = 'flex flex-col min-h-screen p-4 sm:p-6';
-    }
-
-    main.className = 'flex-1 w-full overflow-y-auto bg-gray-950';
-    document.body.className = 'min-h-full bg-gray-950 text-gray-100 overflow-y-auto';
+    // Remote devices now use the complete Operator workspace.
 }
-
 function getRemoteRoomRef(childPath = '') {
-    if (!firebaseActive || !currentUser) return null;
-    const base = firebase.database().ref(`rooms/${currentUser.uid}/remote`);
-    return childPath ? base.child(childPath) : base;
+    const room = typeof wppGetRoomRef === 'function' ? wppGetRoomRef() : null;
+    return room ? (childPath ? room.child(childPath) : room) : null;
 }
-
 function isRemoteSessionFresh(session) {
-    if (!session || session.enabled !== true) return false;
-    const heartbeatAt = Number(session.heartbeatAt || session.startedAt || 0);
-    return heartbeatAt > 0 && (Date.now() - heartbeatAt) < 70000;
+    return typeof wppMasterIsFresh === 'function' && wppMasterIsFresh(session);
 }
-
 function updateRemotePanel() {
-    const deviceEl = document.getElementById('remote-device-id');
-    const badge = document.getElementById('remote-cloud-badge');
-    const status = document.getElementById('remote-cloud-status');
-    const liveIndicator = document.getElementById('remote-live-indicator');
-    const disableBtn = document.getElementById('btn-disable-remote-master');
-    const remoteCameraBtn = document.getElementById('btn-remote-camera');
-
-    if (deviceEl) deviceEl.textContent = `Device: ${remoteDeviceId}`;
-    if (!badge || !status) return;
-
-    const fresh = isRemoteSessionFresh(remoteSessionData);
-    if (remoteCameraBtn) remoteCameraBtn.disabled = !fresh;
-    if (typeof updateCameraButtonUI === 'function' && currentAppAccessMode === 'operator') {
-        updateCameraButtonUI();
-    }
-    if (remoteMasterActive && fresh) {
-        badge.className = 'px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-800 text-[9px] text-emerald-400';
-        badge.textContent = 'MASTER AKTIF';
-        status.className = 'mt-2 text-[10px] leading-relaxed text-emerald-400';
-        status.textContent = 'Komputer ini menerima perintah remote Firebase secara realtime.';
-        if (liveIndicator) liveIndicator.textContent = 'Master perangkat ini';
-        if (disableBtn) disableBtn.disabled = false;
-    } else if (fresh) {
-        badge.className = 'px-2 py-0.5 rounded-full bg-sky-950/70 border border-sky-800 text-[9px] text-sky-400';
-        badge.textContent = 'REMOTE SIAP';
-        status.className = 'mt-2 text-[10px] leading-relaxed text-sky-300';
-        status.textContent = 'Master ditemukan. Tombol kontrol di bawah akan dikirim ke komputer operator.';
-        if (liveIndicator) liveIndicator.textContent = 'Terhubung ke master';
-        if (disableBtn) disableBtn.disabled = true;
-    } else {
-        badge.className = 'px-2 py-0.5 rounded-full bg-gray-950 border border-gray-700 text-[9px] text-gray-500';
-        badge.textContent = 'BELUM AKTIF';
-        status.className = 'mt-2 text-[10px] leading-relaxed text-gray-500';
-        status.textContent = 'Aktifkan Master pada komputer operator. Perangkat remote wajib login dengan akun gereja yang sama.';
-        if (liveIndicator) liveIndicator.textContent = 'Menunggu master';
-        if (disableBtn) disableBtn.disabled = true;
-    }
+    if (typeof wppUpdateUi === 'function') wppUpdateUi();
 }
-
-function stopRemoteHeartbeat() {
-    if (remoteHeartbeatTimer) {
-        clearInterval(remoteHeartbeatTimer);
-        remoteHeartbeatTimer = null;
-    }
-}
-
-function startRemoteHeartbeat() {
-    if (remoteHeartbeatTimer || !remoteMasterActive || !remoteSessionRef) return;
-
-    const heartbeat = () => {
-        if (!remoteMasterActive || !remoteSessionRef) return;
-        remoteSessionRef.update({
-            enabled: true,
-            masterDeviceId: remoteDeviceId,
-            heartbeatAt: firebase.database.ServerValue.TIMESTAMP
-        }).catch(error => console.error('Heartbeat remote gagal.', error));
-    };
-    remoteHeartbeatTimer = setInterval(heartbeat, 20000);
-}
-
-function detachRemoteCommandListener() {
-    if (remoteCommandRef && remoteCommandCallback) {
-        remoteCommandRef.off('value', remoteCommandCallback);
-    }
-    remoteCommandCallback = null;
-}
-
-function attachRemoteCommandListener() {
-    if (!remoteCommandRef || remoteCommandCallback) return;
-    remoteCommandCallback = snapshot => {
-        const command = snapshot.val();
-        if (!remoteMasterActive || !command || !command.id) return;
-        if (command.id === lastHandledRemoteCommandId) return;
-
-        const issuedAt = Number(command.issuedAt || 0);
-        if (!issuedAt || Date.now() - issuedAt > 30000) return;
-        lastHandledRemoteCommandId = command.id;
-
-        if (command.action === 'nav' && ['up', 'down'].includes(command.direction)) {
-            navigateSlide(command.direction);
-        } else if (command.action === 'toggle' && ['clear', 'black', 'logo'].includes(command.target)) {
-            toggleAction(command.target);
-        } else if (command.action === 'camera') {
-            // Perintah kamera selalu dijalankan oleh komputer Master yang menerima remote.
-            toggleLiveCamera();
-        }
-    };
-    remoteCommandRef.on('value', remoteCommandCallback, error => {
-        console.error('Perintah remote gagal dibaca.', error);
-        showToast('Remote Error', error.message, 'error');
-    });
-}
-
-function stopRemoteCloudControl() {
-    if (remoteSessionRef && remoteSessionCallback) remoteSessionRef.off('value', remoteSessionCallback);
-    if (remoteLivePreviewRef && remoteLivePreviewCallback) remoteLivePreviewRef.off('value', remoteLivePreviewCallback);
-    detachRemoteCommandListener();
-    stopRemoteHeartbeat();
-    if (remoteStatusTimer) {
-        clearInterval(remoteStatusTimer);
-        remoteStatusTimer = null;
-    }
-
-    remoteSessionRef = null;
-    remoteCommandRef = null;
-    remoteLivePreviewRef = null;
-    remoteSessionCallback = null;
-    remoteLivePreviewCallback = null;
-    remoteSessionData = null;
-    remoteMasterActive = false;
-    updateRemotePanel();
-}
-
+function stopRemoteHeartbeat() {}
+function startRemoteHeartbeat() {}
+function detachRemoteCommandListener() {}
+function attachRemoteCommandListener() {}
+function stopRemoteCloudControl() {}
 function startRemoteCloudControl() {
-    stopRemoteCloudControl();
-    const query = new URLSearchParams(window.location.search);
-    // Master Remote hanya aktif pada role Operator. Halaman remote khusus tetap diizinkan.
-    if (!firebaseActive || !currentUser || isOutputView()) return;
-    if (query.get('remote') !== '1' && currentAppAccessMode !== 'operator') return;
-
-    remoteSessionRef = getRemoteRoomRef('session');
-    remoteCommandRef = getRemoteRoomRef('command');
-    remoteLivePreviewRef = firebase.database().ref(`rooms/${currentUser.uid}/live_state`);
-
-    remoteSessionCallback = snapshot => {
-        remoteSessionData = snapshot.val();
-        const fresh = isRemoteSessionFresh(remoteSessionData);
-        remoteMasterActive = Boolean(fresh && remoteSessionData.masterDeviceId === remoteDeviceId);
-
-        if (remoteMasterActive) {
-            attachRemoteCommandListener();
-            startRemoteHeartbeat();
-        } else {
-            detachRemoteCommandListener();
-            stopRemoteHeartbeat();
-        }
-        updateRemotePanel();
-    };
-    remoteSessionRef.on('value', remoteSessionCallback, error => {
-        console.error('Status remote gagal dimuat.', error);
-        showToast('Remote Error', `Status remote gagal dimuat: ${error.message}`, 'error');
-    });
-
-    remoteLivePreviewCallback = snapshot => {
-        const state = snapshot.val() || {};
-        const curr = document.getElementById('remote-current-text');
-        const next = document.getElementById('remote-next-text');
-        const cameraBtn = document.getElementById('btn-remote-camera');
-        const cameraLabel = document.getElementById('txt-remote-camera');
-        const cameraActive = state.cameraLive === true || (state.bg && state.bg.type === 'camera');
-        remoteMasterCameraLive = Boolean(cameraActive);
-        if (typeof updateCameraButtonUI === 'function' && currentAppAccessMode === 'operator') {
-            updateCameraButtonUI();
-        }
-
-        if (cameraBtn) {
-            cameraBtn.setAttribute('aria-pressed', cameraActive ? 'true' : 'false');
-            cameraBtn.className = cameraActive
-                ? 'bg-rose-700 hover:bg-rose-600 border border-rose-600 rounded-lg py-3 text-white font-semibold text-[11px] flex items-center justify-center gap-2'
-                : 'bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg py-3 text-purple-300 font-semibold text-[11px] flex items-center justify-center gap-2';
-        }
-        if (cameraLabel) cameraLabel.textContent = cameraActive ? 'Matikan Kamera' : 'Nyalakan Kamera';
-        if (curr) {
-            const currentPreview = [state.currentReference, state.currentText].filter(Boolean).join('\n');
-            curr.textContent = currentPreview || (state.currentMode === 'sermon' ? 'Slide khotbah sedang tampil.' : 'Belum ada teks aktif.');
-        }
-        if (next) {
-            const nextPreview = [state.nextReference, state.nextText].filter(Boolean).join('\n');
-            next.textContent = nextPreview || '-';
-        }
-    };
-    remoteLivePreviewRef.on('value', remoteLivePreviewCallback);
-    remoteStatusTimer = setInterval(updateRemotePanel, 10000);
-    updateRemotePanel();
+    if (typeof startWppMultiDeviceEngine === 'function') startWppMultiDeviceEngine('operator');
 }
-
 async function enableRemoteMaster() {
-    if (currentAppAccessMode !== 'operator') {
-        showToast('Remote', 'Pilih Mode Operator terlebih dahulu untuk mengaktifkan Remote Master.', 'warning');
-        return;
-    }
-    if (!firebaseActive || !currentUser) {
-        showToast('Remote', 'Silakan masuk ke akun Firebase terlebih dahulu.', 'warning');
-        return;
-    }
-
-    if (isRemoteSessionFresh(remoteSessionData) && remoteSessionData.masterDeviceId !== remoteDeviceId) {
-        const replace = await customConfirm('Ganti Master Remote', 'Ada perangkat master lain yang masih aktif. Jadikan perangkat ini sebagai master baru?');
-        if (!replace) return;
-    }
-
-    try {
-        const sessionRef = getRemoteRoomRef('session');
-        await sessionRef.set({
-            enabled: true,
-            masterDeviceId: remoteDeviceId,
-            masterLabel: navigator.userAgentData?.platform || navigator.platform || 'WebPresenter Operator',
-            startedAt: firebase.database.ServerValue.TIMESTAMP,
-            heartbeatAt: firebase.database.ServerValue.TIMESTAMP
-        });
-        showToast('Remote Aktif', 'Komputer ini sekarang menerima kontrol jarak jauh melalui Firebase.', 'success');
-    } catch (error) {
-        showToast('Remote Error', error.message, 'error');
-    }
+    return typeof wppStartMasterSession === 'function' ? wppStartMasterSession() : false;
 }
-
 async function disableRemoteMaster() {
-    if (!remoteMasterActive || !remoteSessionRef) {
-        showToast('Remote', 'Perangkat ini bukan master remote yang aktif.', 'warning');
-        return;
-    }
-    try {
-        await remoteSessionRef.update({
-            enabled: false,
-            heartbeatAt: firebase.database.ServerValue.TIMESTAMP
-        });
-        showToast('Remote Nonaktif', 'Penerimaan kontrol jarak jauh telah dihentikan.', 'success');
-    } catch (error) {
-        showToast('Remote Error', error.message, 'error');
-    }
+    return typeof wppStopMasterSession === 'function' ? wppStopMasterSession() : false;
 }
-
-async function sendCloudRemoteCommand(action, options = {}) {
-    if (!firebaseActive || !currentUser) {
-        showToast('Remote', 'Silakan masuk menggunakan akun gereja yang sama.', 'warning');
-        return;
-    }
-    if (!isRemoteSessionFresh(remoteSessionData)) {
-        showToast('Remote', 'Master belum aktif atau koneksinya sudah kedaluwarsa.', 'warning');
-        return;
-    }
-
-    const command = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
-        action,
-        senderDeviceId: remoteDeviceId,
-        issuedAt: firebase.database.ServerValue.TIMESTAMP,
-        ...options
-    };
-
-    try {
-        await getRemoteRoomRef('command').set(command);
-    } catch (error) {
-        showToast('Remote Error', `Perintah gagal dikirim: ${error.message}`, 'error');
-    }
+function sendCloudRemoteCommand(action, options = {}) {
+    if (typeof wppHandleRoomCompatibility !== 'function') return false;
+    return wppHandleRoomCompatibility(action, options);
 }
-
-async function copyRemoteUrl() {
-    if (!['http:', 'https:'].includes(window.location.protocol)) {
-        showToast('Link Remote Tidak Valid', 'Jalankan aplikasi dari hosting HTTPS atau server lokal. File yang dibuka langsung melalui file:// tidak dapat menghasilkan link remote antarperangkat.', 'error');
-        return;
-    }
-    const remoteUrl = `${window.location.origin}${window.location.pathname}?remote=1`;
-    try {
-        if (navigator.clipboard && window.isSecureContext) {
-            await navigator.clipboard.writeText(remoteUrl);
-        } else {
-            const temp = document.createElement('textarea');
-            temp.value = remoteUrl;
-            temp.style.position = 'fixed';
-            temp.style.opacity = '0';
-            document.body.appendChild(temp);
-            temp.select();
-            document.execCommand('copy');
-            temp.remove();
-        }
-        showToast('Link Remote', 'Link remote berhasil disalin. Login dengan akun gereja yang sama pada perangkat tujuan.', 'success');
-    } catch (error) {
-        showToast('Link Remote', remoteUrl, 'info');
-    }
+function copyRemoteUrl() {
+    if (typeof wppCopyRemoteLink === 'function') wppCopyRemoteLink();
 }
 
 function getScreenIdentity(screenObj) {
@@ -1222,7 +936,7 @@ function renderQueue() {
 
 function selectSlide(index) {
     if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
-        sendWppRemoteCommand('SELECT_SLIDE', { index: Number(index) });
+        sendWppRemoteCommand(currentMode === 'sermon' ? 'SELECT_SERMON_SLIDE' : 'SELECT_SLIDE', { index: Number(index) });
         return;
     }
     turnOffCamera(); 
@@ -1312,8 +1026,13 @@ function updateOperatorPreviews() {
     const monStageReference = document.getElementById('monitor-stage-reference');
     const monStageNext = document.getElementById('monitor-stage-next');
     const monStageNextReference = document.getElementById('monitor-stage-next-reference');
-    const currentSlide = activeSlides[activeSlideIndex] || null;
-    const nextSlide = activeSlides[activeSlideIndex + 1] || null;
+    const sermonMode = currentMode === 'sermon';
+    const currentSlide = sermonMode
+        ? (sermonSlidesArray[currentSermonIndex] || null)
+        : (activeSlides[activeSlideIndex] || null);
+    const nextSlide = sermonMode
+        ? (sermonSlidesArray[currentSermonIndex + 1] || null)
+        : (activeSlides[activeSlideIndex + 1] || null);
     
     const monJemaatBg = document.getElementById('monitor-jemaat-bg');
     const monStageBg = document.getElementById('monitor-stage-bg');
@@ -1426,8 +1145,7 @@ function updateOperatorPreviews() {
 function broadcastState() {
     // Jangan kirim state default (misalnya background hitam) sebelum role Operator dipilih.
     if (currentAppAccessMode !== 'operator') return;
-    if (new URLSearchParams(window.location.search).get('remote') === '1') return;
-    if (typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode()) return;
+    if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) return;
     const currentSlide = activeSlides[activeSlideIndex] || null;
     const nextSlide = activeSlides[activeSlideIndex + 1] || null;
     const sentAt = Math.max(Date.now(), lastBroadcastAt + 1);
@@ -1450,13 +1168,24 @@ function broadcastState() {
             duration: Math.max(200, Math.min(1500, Number(worshipMotionDuration) || 750))
         },
         churchName: currentChurchName,
-        currentText: currentSlide ? currentSlide.text : '',
-        nextText: nextSlide ? nextSlide.text : '',
+        currentText: sermonMode ? (currentSlide ? 'Slide Khotbah: ' + String(currentSlide.name || '') : '') : (currentSlide ? currentSlide.text : ''),
+        nextText: sermonMode ? (nextSlide ? 'Berikutnya: ' + String(nextSlide.name || '') : '') : (nextSlide ? nextSlide.text : ''),
         currentReference: currentMode === 'bible' ? getSlideDisplayReference(currentSlide) : '',
         nextReference: currentMode === 'bible' ? getSlideDisplayReference(nextSlide) : '',
         bibleTranslation: currentMode === 'bible' ? getActiveBibleDisplayName() : '',
         currentMode: currentMode,
-        currentSlideIndex: Number.isInteger(activeSlideIndex) ? activeSlideIndex : -1,
+        currentSlideIndex: currentMode === 'sermon' ? Number(currentSermonIndex) : (Number.isInteger(activeSlideIndex) ? activeSlideIndex : -1),
+        activeSongTitle: currentMode === 'song' ? String(activeSongTitle || '') : '',
+        slideQueue: currentMode === 'sermon'
+            ? (sermonSlidesArray || []).map(item => ({ header: String(item.name || 'Slide Khotbah'), text: String(item.name || '') }))
+            : (activeSlides || []).slice(0, 300).map(item => ({
+                header: String(item.header || ''),
+                text: String(item.text || ''),
+                reference: String(item.reference || ''),
+                displayReference: String(item.displayReference || ''),
+                translation: String(item.translation || ''),
+                wartaPage: item.wartaPage || null
+            })),
         currentWartaPage: currentMode === 'warta' && currentSlide && currentSlide.wartaPage ? currentSlide.wartaPage : null,
         sermonImage: currentMode === 'sermon' && sermonSlidesArray[currentSermonIndex] ? sermonSlidesArray[currentSermonIndex].data : '',
         sermonDisplayCleared: Boolean(sermonDisplayCleared)
@@ -2145,24 +1874,6 @@ window.addEventListener('keydown', (e) => {
         return;
     }
 
-    if (new URLSearchParams(window.location.search).get('remote') === '1') {
-        if (e.key === 'ArrowDown' || e.key === ' ' || e.key === 'PageDown') {
-            e.preventDefault();
-            sendCloudRemoteCommand('nav', { direction: 'down' });
-        } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
-            e.preventDefault();
-            sendCloudRemoteCommand('nav', { direction: 'up' });
-        } else if (e.key.toLowerCase() === 'c') {
-            sendCloudRemoteCommand('toggle', { target: 'clear' });
-        } else if (e.key.toLowerCase() === 'b') {
-            sendCloudRemoteCommand('toggle', { target: 'black' });
-        } else if (e.key.toLowerCase() === 'l') {
-            sendCloudRemoteCommand('toggle', { target: 'logo' });
-        } else if (e.key.toLowerCase() === 'k') {
-            sendCloudRemoteCommand('camera');
-        }
-        return;
-    }
 
     if (e.key === 'ArrowDown' || e.key === ' ' || e.key === 'PageDown') {
         e.preventDefault();
@@ -2176,7 +1887,7 @@ window.addEventListener('keydown', (e) => {
         toggleAction('black');
     } else if (e.key.toLowerCase() === 'l') {
         toggleAction('logo');
-    } else if (e.key.toLowerCase() === 'k' && typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+    } else if (e.key.toLowerCase() === 'k') {
         toggleLiveCamera();
     }
 });

@@ -94,8 +94,7 @@ function showAppModeSelection() {
 function enterAppMode(mode) {
     const selectedMode = mode === 'assistant' ? 'assistant' : 'operator';
     currentAppAccessMode = selectedMode;
-    const multiRemoteMode = typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode();
-    document.body.classList.toggle('wpp-remote-operator-mode', selectedMode === 'operator' && multiRemoteMode);
+    document.body.classList.remove('wpp-remote-operator-mode');
     document.getElementById('mode-selection-screen')?.classList.add('hidden');
     const operatorSwitch = document.getElementById('operator-mode-switch');
     const assistantWorkspace = document.getElementById('assistant-workspace');
@@ -108,18 +107,10 @@ function enterAppMode(mode) {
             operatorSwitch.classList.remove('hidden');
             operatorSwitch.classList.add('flex');
         }
-        // Satu dashboard Operator dipakai oleh Master maupun perangkat Remote.
-        // Remote memakai URL multiRemote=1 dan meneruskan klik ke PC Master.
-        if (!(typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode()) && typeof initPeer === 'function') initPeer();
-        if (typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode()) {
-            if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
-            if (typeof startWppMultiDeviceEngine === 'function') startWppMultiDeviceEngine('remote_operator');
-        } else {
-            // Multi-Device adalah satu-satunya sistem Remote aktif. Matikan listener
-            // legacy rooms/{uid}/remote agar tidak menimbulkan permission_denied.
-            if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
-            if (typeof startWppMultiDeviceEngine === 'function') startWppMultiDeviceEngine('operator');
-        }
+        // Satu workspace penuh dipakai Master maupun Co-Operator.
+        // Peran ditentukan realtime dari rooms/{uid}/master setelah akun terverifikasi.
+        if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
+        if (typeof startWppMultiDeviceEngine === 'function') startWppMultiDeviceEngine('operator');
         showToast('Mode Operator', 'Dashboard utama WebPresenter Pro siap digunakan.', 'success');
         return;
     }
@@ -127,7 +118,9 @@ function enterAppMode(mode) {
     document.getElementById('operator-app-header')?.classList.add('hidden');
     document.getElementById('operator-app-main')?.classList.add('hidden');
     if (typeof wppStopMasterSession === 'function' && wppIsMaster) {
-        wppStopMasterSession().finally(() => stopWppMultiDeviceEngine());
+        wppStopMasterSession().finally(() =>
+            stopWppMultiDeviceEngine({ preserveOnDisconnect: Boolean(wppMasterOnDisconnectRef) })
+        );
     } else if (typeof stopWppMultiDeviceEngine === 'function') {
         stopWppMultiDeviceEngine();
     }
@@ -448,23 +441,12 @@ window.addEventListener('load', () => {
     if (isPublicObsOverlayView()) initPublicObsFirebase().catch(() => {});
     else initFirebase().catch(() => {});
 
-    const urlParams = new URLSearchParams(window.location.search);
-    const viewMode = urlParams.get('view');
-    const remoteMode = urlParams.get('remote') === '1';
+    const viewMode = new URLSearchParams(window.location.search).get('view');
     if (viewMode) {
         renderPresentationView(viewMode);
-    } else if (remoteMode) {
-        // URL Remote lama diarahkan ke engine Multi-Device yang baru.
-        // Pengguna tetap login dengan akun gereja, tanpa membuka listener rooms/{uid}/remote.
-        const nextParams = new URLSearchParams(window.location.search);
-        nextParams.delete('remote');
-        nextParams.set('multiRemote', '1');
-        window.location.replace(window.location.pathname + '?' + nextParams.toString());
-        return;
-    } else {
-        // Halaman utama menunggu login dan pemilihan role sebelum membuka workspace.
-        // initPeer() dipanggil oleh enterAppMode('operator'), bukan saat startup.
     }
+    // Semua URL normal, termasuk tautan Remote lama, masuk ke login/workspace utama.
+    // Peran Master atau Co-Operator ditentukan dari rooms/{auth.uid}/master setelah login.
 });
 
 window.addEventListener('click', (e) => {

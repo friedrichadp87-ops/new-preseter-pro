@@ -1,9 +1,7 @@
 /* WebPresenter Pro — camera, sermon slides, media gallery, and live background controls. fileToBase64() is shared from songs.js. */
 
 function hasRemoteMasterOnAnotherDevice() {
-    return typeof isRemoteSessionFresh === 'function' &&
-        isRemoteSessionFresh(remoteSessionData) &&
-        remoteSessionData.masterDeviceId !== remoteDeviceId;
+    return typeof isWppRemoteDevice === 'function' && isWppRemoteDevice();
 }
 
 function updateCameraButtonUI() {
@@ -13,7 +11,7 @@ function updateCameraButtonUI() {
 
     if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
         const cameraOn = wppLiveStateCache?.cameraOn === true;
-        const canUse = wppRemoteStatus === 'approved' && wppRemotePermissions.camera === true;
+        const canUse = wppRemoteStatus === 'connected';
         btn.disabled = !canUse;
         btn.className = cameraOn
             ? "bg-rose-700 text-white border border-rose-600 rounded-xl py-3 flex flex-col items-center justify-center gap-1 transition"
@@ -80,7 +78,7 @@ async function turnOnCamera() {
     }
     // Kamera hanya boleh diminta oleh workspace Operator/master, bukan halaman Remote atau output.
     const query = new URLSearchParams(window.location.search);
-    if (currentAppAccessMode !== 'operator' || query.get('remote') === '1' || query.has('view')) {
+    if (currentAppAccessMode !== 'operator' || query.has('view')) {
         showToast('Kamera Dikendalikan Master', 'Aktifkan kamera dari komputer Operator yang menjadi Master Remote.', 'warning');
         return false;
     }
@@ -257,6 +255,10 @@ function updateSermonDisplayClearButtonUI() {
     }
 
     async function clearSermonSlides() {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            showToast('Koleksi Khotbah PC Master', 'Slide khotbah dikelola dari komputer Master.', 'warning');
+            return;
+        }
         if (await customConfirm("Hapus Slide", "Apakah Anda yakin ingin menghapus semua gambar slide khotbah? Memori browser akan dikosongkan.")) {
             let transaction = sermonDb.transaction("sermon_slides", "readwrite");
             let store = transaction.objectStore("sermon_slides");
@@ -279,6 +281,11 @@ function updateSermonDisplayClearButtonUI() {
     }
 
     async function handleSermonUpload(event) {
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            showToast('Koleksi Khotbah PC Master', 'Unggah slide khotbah dari komputer Master, lalu pilih slide dari katalog bersama.', 'warning');
+            if (event?.target) event.target.value = '';
+            return;
+        }
         const files = Array.from(event.target.files);
         if (files.length === 0) return;
 
