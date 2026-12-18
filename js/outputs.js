@@ -1146,8 +1146,13 @@ function broadcastState() {
     // Jangan kirim state default (misalnya background hitam) sebelum role Operator dipilih.
     if (currentAppAccessMode !== 'operator') return;
     if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) return;
-    const currentSlide = activeSlides[activeSlideIndex] || null;
-    const nextSlide = activeSlides[activeSlideIndex + 1] || null;
+    const sermonMode = currentMode === 'sermon';
+    const currentSlide = sermonMode
+        ? (sermonSlidesArray[currentSermonIndex] || null)
+        : (activeSlides[activeSlideIndex] || null);
+    const nextSlide = sermonMode
+        ? (sermonSlidesArray[currentSermonIndex + 1] || null)
+        : (activeSlides[activeSlideIndex + 1] || null);
     const sentAt = Math.max(Date.now(), lastBroadcastAt + 1);
     lastBroadcastAt = sentAt;
     
@@ -1212,6 +1217,16 @@ function broadcastState() {
     if (typeof publishWppLiveState === 'function') publishWppLiveState(payload);
 }
 
+function safeBroadcastState(source = 'presentasi') {
+    try {
+        broadcastState();
+        return true;
+    } catch (error) {
+        console.warn(`Sinkronisasi status gagal pada ${source}; layar lokal dan sesi Master tetap berjalan.`, error);
+        return false;
+    }
+}
+
 async function initPeer() {
     // PeerJS hanya untuk PC Operator Master dan output lama; Remote Multi-Device tidak membuat Peer Master lokal.
     if (currentAppAccessMode !== 'operator' || peer || (typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode())) return;
@@ -1232,11 +1247,11 @@ async function initPeer() {
         window.webPresenterPeerId = id;
         const disp = document.getElementById('peer-id-display');
         if(disp) disp.textContent = id;
-        broadcastState();
+        safeBroadcastState('PeerJS Master siap');
     });
     peer.on('connection', (connection) => {
         conn = connection;
-        connection.on('open', () => broadcastState());
+        connection.on('open', () => safeBroadcastState('koneksi layar output'));
         connection.on('data', (data) => {
             if (!data) return;
 
