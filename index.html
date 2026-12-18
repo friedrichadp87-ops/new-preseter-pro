@@ -948,94 +948,61 @@
         <div id="panel-remote" class="flex flex-col h-full p-4 hidden">
      <div class="mb-3 flex items-center justify-between gap-2">
       <h2 class="text-xs font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-2">
-       <i data-lucide="radio" class="w-4 h-4 text-amber-400"></i> Mode Master & Remote
+       <i data-lucide="radio" class="w-4 h-4 text-amber-400"></i> Remote / Co-Operator
       </h2>
-      <button onclick="signOutUser()" class="text-[9px] text-gray-500 hover:text-rose-400 border border-gray-800 rounded px-2 py-1 flex items-center gap-1">
-       <i data-lucide="log-out" class="w-3 h-3"></i> Keluar
-      </button>
      </div>
+
      <div id="wpp-master-control-area" class="space-y-3 text-xs overflow-y-auto scrollbar-thin pr-1">
-      <div class="bg-gray-800/50 border border-gray-700 rounded-lg p-3">
+      <section class="rounded-xl border border-gray-700 bg-gray-800/50 p-3">
        <div class="flex items-center justify-between gap-2">
-        <span class="text-gray-300 font-semibold">Mode Master & Remote</span>
-        <span id="wpp-master-badge" class="px-2 py-1 rounded-full text-[10px] font-bold bg-gray-900 text-gray-400 border border-gray-700">MASTER OFFLINE</span>
+        <span class="font-semibold text-gray-200">Status Ruang Remote</span>
+        <span id="wpp-master-badge" class="rounded-full border border-gray-700 bg-gray-900 px-2 py-1 text-[9px] font-bold text-gray-400">BELUM AKTIF</span>
        </div>
-       <p id="wpp-master-status" class="mt-2 text-[10px] text-gray-500 leading-relaxed">Aktifkan sesi Master pada komputer operator yang menjadi pusat kendali.</p>
-       <button id="wpp-master-toggle-button" type="button" onclick="wppToggleMasterSession()" aria-live="polite" aria-atomic="true" aria-busy="false" class="w-full mt-3 min-h-[44px] rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 text-white font-semibold py-2.5 transition-all duration-150 disabled:opacity-80 disabled:cursor-wait">Mulai Sesi Master</button>
-       <button id="wpp-copy-remote-link" type="button" onclick="wppCopyRemoteLink()" class="w-full mt-2 rounded-lg bg-sky-950/50 hover:bg-sky-900/60 border border-sky-900/70 text-sky-300 font-medium py-2 transition">Salin Link Mode Remote Operator</button>
-      </div>
-      <div class="bg-gray-900/60 border border-gray-800 rounded-lg p-3">
-       <div class="flex items-center justify-between gap-2 mb-2">
-        <span class="text-[10px] font-bold uppercase tracking-wider text-gray-300">Perangkat Remote</span>
-        <span class="text-[9px] text-gray-600">Persetujuan & izin</span>
-       </div>
-       <div id="wpp-device-list" class="space-y-2">
-        <p class="text-[11px] text-gray-500 py-3 text-center">Belum ada perangkat yang meminta koneksi.</p>
-       </div>
-       <p class="text-[9px] text-gray-600 leading-relaxed mt-2">Catatan: katalog background dan video berasal dari PC Master. PDF saat ini masih tersimpan lokal di ruang WL/Pengkhotbah dan belum menjadi sumber presentasi Operator. Pemutar audio mandiri belum tersedia.</p>
-      </div>
-     </div>
-     <div id="legacy-remote-ui" class="hidden space-y-3 text-xs overflow-y-auto scrollbar-thin pr-1">
-      <div class="bg-gray-800/50 border border-gray-700 rounded-lg p-3">
+       <p id="wpp-master-status" class="mt-2 text-[10px] leading-relaxed text-gray-400">Memeriksa koneksi Master...</p>
+       <div id="remote-device-id" class="mt-2 break-all rounded-lg border border-gray-800 bg-gray-950 px-2.5 py-2 font-mono text-[9px] text-gray-500">Device ID: menyiapkan...</div>
+       <button id="wpp-master-toggle-button" type="button" onclick="wppToggleMasterSession()" aria-live="polite" aria-atomic="true" aria-busy="false" class="mt-3 min-h-[44px] w-full rounded-lg bg-emerald-600 py-2.5 font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-60">Aktifkan Master</button>
+       <label class="mt-3 flex cursor-pointer items-start gap-2 rounded-lg border border-gray-800 bg-gray-950/70 p-2.5">
+        <input id="wpp-auto-master-checkbox" type="checkbox" class="mt-0.5 accent-emerald-500" onchange="wppSetAutoMasterEnabled(this.checked)">
+        <span class="min-w-0">
+         <span class="block text-[10px] font-semibold text-gray-200">Otomatis Jadi Master di PC ini</span>
+         <span class="mt-0.5 block text-[9px] leading-relaxed text-gray-500">Saat login, PC ini otomatis mengambil peran Master jika tidak ada Master lain yang masih aktif.</span>
+        </span>
+       </label>
+      </section>
+
+      <section class="space-y-2 border-t border-gray-800 pt-3">
        <div class="flex items-center justify-between gap-2">
-        <span class="text-gray-400 font-medium">Status ruang remote</span>
-        <span id="remote-cloud-badge" class="px-2 py-0.5 rounded-full bg-gray-950 border border-gray-700 text-[9px] text-gray-500">Belum aktif</span>
-       </div>
-       <p id="remote-cloud-status" class="mt-2 text-[10px] leading-relaxed text-gray-500">Masuk dengan akun gereja yang sama pada komputer operator dan perangkat remote.</p>
-       <div class="mt-2 bg-gray-950 border border-gray-800 rounded px-2 py-1.5 font-mono text-[9px] text-gray-500 break-all" id="remote-device-id">Device: menyiapkan...</div>
-      </div>
-
-      <div class="grid grid-cols-2 gap-2">
-       <button id="btn-enable-remote-master" onclick="enableRemoteMaster()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2 rounded-lg transition flex items-center justify-center gap-1.5">
-        <i data-lucide="radio-tower" class="w-3.5 h-3.5"></i> Aktifkan Master
-       </button>
-       <button id="btn-disable-remote-master" onclick="disableRemoteMaster()" class="bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 font-semibold py-2 rounded-lg transition flex items-center justify-center gap-1.5">
-        <i data-lucide="power" class="w-3.5 h-3.5"></i> Nonaktifkan
-       </button>
-      </div>
-
-      <button onclick="copyRemoteUrl()" class="w-full bg-sky-950/50 hover:bg-sky-900/60 border border-sky-900/70 text-sky-300 font-medium py-2 rounded-lg transition flex items-center justify-center gap-1.5">
-       <i data-lucide="copy" class="w-3.5 h-3.5"></i> Salin Link Remote
-      </button>
-
-      <div class="border-t border-gray-800 pt-3">
-       <div class="flex items-center justify-between mb-2">
         <span class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Kontrol Presentasi</span>
-        <span id="remote-live-indicator" class="text-[9px] text-gray-600">Menunggu master</span>
+        <span id="remote-live-indicator" class="text-[9px] text-gray-600">Menunggu Master</span>
        </div>
-       <div class="grid grid-cols-2 gap-2 mb-2">
-        <button onclick="sendCloudRemoteCommand('nav', { direction: 'up' })" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg py-3 text-gray-200 font-semibold flex items-center justify-center gap-1.5">
-         <i data-lucide="chevron-up" class="w-4 h-4"></i> Sebelumnya
+       <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="sendWppRemoteCommand('PREV_SLIDE', {})" class="flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border border-gray-700 bg-gray-800 font-semibold text-gray-200 hover:bg-gray-700">
+         <i data-lucide="chevron-up" class="h-4 w-4"></i> Sebelumnya
         </button>
-        <button onclick="sendCloudRemoteCommand('nav', { direction: 'down' })" class="bg-amber-600 hover:bg-amber-500 rounded-lg py-3 text-white font-semibold flex items-center justify-center gap-1.5">
-         Selanjutnya <i data-lucide="chevron-down" class="w-4 h-4"></i>
+        <button type="button" onclick="sendWppRemoteCommand('NEXT_SLIDE', {})" class="flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg bg-amber-600 font-semibold text-white hover:bg-amber-500">
+         Selanjutnya <i data-lucide="chevron-down" class="h-4 w-4"></i>
         </button>
        </div>
-       <div class="grid grid-cols-2 gap-2 mb-2">
-        <button id="btn-remote-camera" type="button" onclick="sendCloudRemoteCommand('camera')" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg py-3 text-purple-300 font-semibold text-[11px] flex items-center justify-center gap-2" aria-pressed="false">
-         <i data-lucide="video" class="w-4 h-4"></i><span id="txt-remote-camera">Kamera Off</span>
-        </button>
-        <div class="flex items-center justify-center rounded-lg border border-gray-800 bg-gray-950/60 px-2 text-[9px] text-gray-500 text-center">Kamera dijalankan di komputer Master</div>
-       </div>
+       <button id="btn-remote-camera" type="button" onclick="toggleLiveCamera()" class="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-gray-700 bg-gray-800 font-semibold text-purple-300 hover:bg-gray-700" aria-pressed="false">
+        <i data-lucide="video" class="h-4 w-4"></i><span id="txt-remote-camera">Nyalakan Kamera PC</span>
+       </button>
        <div class="grid grid-cols-3 gap-2">
-        <button onclick="sendCloudRemoteCommand('toggle', { target: 'clear' })" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg py-2.5 text-amber-400 font-semibold text-[10px]">Clear</button>
-        <button onclick="sendCloudRemoteCommand('toggle', { target: 'black' })" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg py-2.5 text-rose-400 font-semibold text-[10px]">Black</button>
-        <button onclick="sendCloudRemoteCommand('toggle', { target: 'logo' })" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg py-2.5 text-sky-400 font-semibold text-[10px]">Logo</button>
+        <button type="button" onclick="sendWppRemoteCommand('TOGGLE_ACTION', { target: 'clear' })" class="rounded-lg border border-gray-700 bg-gray-800 py-2.5 text-[10px] font-semibold text-amber-400 hover:bg-gray-700">Clear</button>
+        <button type="button" onclick="sendWppRemoteCommand('TOGGLE_ACTION', { target: 'black' })" class="rounded-lg border border-gray-700 bg-gray-800 py-2.5 text-[10px] font-semibold text-rose-400 hover:bg-gray-700">Black</button>
+        <button type="button" onclick="sendWppRemoteCommand('TOGGLE_ACTION', { target: 'logo' })" class="rounded-lg border border-gray-700 bg-gray-800 py-2.5 text-[10px] font-semibold text-sky-400 hover:bg-gray-700">Logo</button>
        </div>
-      </div>
+      </section>
 
-      <div class="bg-gray-950 border border-gray-800 rounded-lg p-3">
-       <div class="text-[9px] font-bold uppercase tracking-wider text-sky-400 mb-1">Sedang Tampil</div>
-       <div id="remote-current-text" class="text-[11px] text-gray-200 leading-relaxed whitespace-pre-wrap min-h-10">Belum ada data live.</div>
-       <div class="border-t border-gray-800 mt-2 pt-2">
-        <div class="text-[9px] font-bold uppercase tracking-wider text-purple-400 mb-1">Berikutnya</div>
-        <div id="remote-next-text" class="text-[10px] text-gray-500 leading-relaxed whitespace-pre-wrap">-</div>
+      <section class="rounded-xl border border-gray-800 bg-gray-950 p-3">
+       <div class="mb-1 text-[9px] font-bold uppercase tracking-wider text-sky-400">Sedang Tampil</div>
+       <div id="remote-current-text" class="min-h-10 whitespace-pre-wrap text-[11px] leading-relaxed text-gray-200">Belum ada data live.</div>
+       <div class="mt-2 border-t border-gray-800 pt-2">
+        <div class="mb-1 text-[9px] font-bold uppercase tracking-wider text-purple-400">Berikutnya</div>
+        <div id="remote-next-text" class="whitespace-pre-wrap text-[10px] leading-relaxed text-gray-500">-</div>
        </div>
-      </div>
+      </section>
 
-      <div class="bg-amber-950/20 border border-amber-900/40 rounded-lg p-2.5 text-[9px] text-gray-500 leading-relaxed">
-       Remote cloud memakai node <code class="font-mono text-amber-300">rooms/&lt;uid&gt;</code>. Dengan rules saat ini, perangkat remote wajib login menggunakan akun gereja yang sama.
-      </div>
+      <p class="px-1 text-[9px] leading-relaxed text-gray-600">Login menggunakan akun gereja yang sama pada semua perangkat. Perangkat kedua otomatis menjadi Co-Operator ketika Master aktif. Pilihan media dan kamera selalu dijalankan pada PC Master.</p>
      </div>
     </div>
 
