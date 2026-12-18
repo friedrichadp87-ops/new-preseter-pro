@@ -439,23 +439,12 @@ window.addEventListener('load', () => {
     if (isPublicObsOverlayView()) initPublicObsFirebase().catch(() => {});
     else initFirebase().catch(() => {});
 
-    const urlParams = new URLSearchParams(window.location.search);
-    const viewMode = urlParams.get('view');
-    const remoteMode = urlParams.get('remote') === '1';
+    const viewMode = new URLSearchParams(window.location.search).get('view');
     if (viewMode) {
         renderPresentationView(viewMode);
-    } else if (remoteMode) {
-        // URL Remote lama diarahkan ke engine Multi-Device yang baru.
-        // Pengguna tetap login dengan akun gereja, tanpa membuka listener rooms/{uid}/remote.
-        const nextParams = new URLSearchParams(window.location.search);
-        nextParams.delete('remote');
-        nextParams.set('multiRemote', '1');
-        window.location.replace(window.location.pathname + '?' + nextParams.toString());
-        return;
-    } else {
-        // Halaman utama menunggu login dan pemilihan role sebelum membuka workspace.
-        // initPeer() dipanggil oleh enterAppMode('operator'), bukan saat startup.
     }
+    // Semua URL normal, termasuk tautan Remote lama, masuk ke login/workspace utama.
+    // Peran Master atau Co-Operator ditentukan dari rooms/{auth.uid}/master setelah login.
 });
 
 window.addEventListener('click', (e) => {
