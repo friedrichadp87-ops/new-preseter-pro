@@ -533,14 +533,13 @@ function buildWartaPresentationPages(mode, selectedDate) {
     function loadAllWartaToQueue(startIndex = 0) {
         if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
             const remoteSlides = generatedWartaSections.map(section => ({
-                header: section.header,
+                label: section.header,
                 text: section.text,
                 wartaPage: section.wartaPage
             }));
-            sendWppRemoteCommand('SYNC_WARTA_QUEUE', {
-                slides: remoteSlides,
-                startIndex: Math.max(0, Number(startIndex) || 0)
-            });
+            wppLoadRemoteQueue('announcement', `Warta Jemaat: ${gkinhubChurchName || 'GKIN HUB'}`,
+                'Data dibaca dari Firestore GKIN HUB sesuai gereja dan periode terpilih.',
+                remoteSlides, Math.max(0, Number(startIndex) || 0));
             return;
         }
         if (!generatedWartaSections.length) {
@@ -550,6 +549,7 @@ function buildWartaPresentationPages(mode, selectedDate) {
         actionStates.clear = false;
         updateActionButtonsUI();
         currentMode = 'warta';
+        if (typeof wppActiveQueueSourceType !== 'undefined') wppActiveQueueSourceType = '';
         activeSlides = generatedWartaSections.map(section => ({
             header: section.header,
             text: section.text,

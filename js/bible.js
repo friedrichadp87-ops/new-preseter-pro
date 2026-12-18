@@ -1252,16 +1252,13 @@ async function ensureBuiltinBibleTranslationsLoaded() {
     }
 
     function loadVerseToQueue(selectedItem) {
-        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
-            sendWppRemoteCommand('SHOW_BIBLE_VERSE', selectedItem || {});
-            return;
-        }
-        actionStates.clear=false; updateActionButtonsUI(); currentMode='bible';
         const label=getActiveBibleLabel();
         const translationDisplay=getActiveBibleDisplayName() || label;
         const chapter=window.BIBLE_DATA.filter(v=>v.book_name===selectedItem.kitab && v.chapter===selectedItem.pasal);
+        let slides;
+        let selectedIndex = 0;
         if (chapter.length) {
-            activeSlides=chapter.map(v=>{
+            slides=chapter.map(v=>{
                 const reference=`${v.book_name} ${v.chapter}:${v.verse}`;
                 return {
                     header:`${reference}${label?` (${label})`:''}`,
@@ -1271,18 +1268,32 @@ async function ensureBuiltinBibleTranslationsLoaded() {
                     displayReference:buildBibleSlideReference(v.book_name,v.chapter,v.verse,translationDisplay)
                 };
             });
-            activeSlideIndex=chapter.findIndex(v=>sameBibleVerseReference(v,selectedItem)); if (activeSlideIndex<0) activeSlideIndex=0;
+            selectedIndex=chapter.findIndex(v=>sameBibleVerseReference(v,selectedItem)); if (selectedIndex<0) selectedIndex=0;
         } else {
             const reference=selectedItem.referensi;
-            activeSlides=[{
+            slides=[{
                 header:`${reference}${label?` (${label})`:''}`,
                 text:selectedItem.teks,
                 reference,
                 translation:label,
                 displayReference:buildBibleSlideReference(selectedItem.kitab,selectedItem.pasal,selectedItem.ayat,translationDisplay)
-            }]; activeSlideIndex=0;
+            }];
         }
-        document.getElementById('active-content-title').innerHTML=`<span class="w-2 h-2 rounded-full bg-sky-500"></span> Alkitab${label?` [${label}]`:''}: ${selectedItem.kitab} Pasal ${selectedItem.pasal}`;
-        document.getElementById('active-content-subtitle').textContent=`Memuat pasal dari ${activeBibleMeta?.name||'terjemahan aktif'}. Referensi kitab, pasal, ayat, dan terjemahan akan ditampilkan pada output.`;
+        const title=`Alkitab${label?` [${label}]`:''}: ${selectedItem.kitab} Pasal ${selectedItem.pasal}`;
+        const subtitle=`Memuat pasal dari ${activeBibleMeta?.name||'terjemahan aktif'}. Referensi kitab, pasal, ayat, dan terjemahan akan ditampilkan pada output.`;
+        if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+            wppLoadRemoteQueue('bible', title, subtitle, slides.map(slide => ({
+                label: slide.header,
+                text: slide.text,
+                reference: slide.displayReference || slide.reference
+            })), selectedIndex);
+            return;
+        }
+        actionStates.clear=false; updateActionButtonsUI(); currentMode='bible';
+        if (typeof wppActiveQueueSourceType !== 'undefined') wppActiveQueueSourceType = '';
+        activeSlides=slides;
+        activeSlideIndex=selectedIndex;
+        document.getElementById('active-content-title').innerHTML=`<span class="w-2 h-2 rounded-full bg-sky-500"></span> ${title}`;
+        document.getElementById('active-content-subtitle').textContent=subtitle;
         renderQueue(); selectSlide(activeSlideIndex);
     }

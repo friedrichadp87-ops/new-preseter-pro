@@ -345,14 +345,21 @@ function updateSermonDisplayClearButtonUI() {
 
     function selectSermonSlide(idx) {
         if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
-            sendWppRemoteCommand('SELECT_SERMON_SLIDE', { index: Number(idx) });
+            const slides = (wppCatalogCache.sermonSlides || []).map(item => ({
+                label: String(item.name || `Slide ${Number(item.index) + 1}`),
+                text: String(item.name || '')
+            }));
+            wppLoadRemoteQueue('sermon', 'Khotbah PPT PC Master', 'Slide khotbah JPEG pada PC Master.', slides, Number(idx));
             return;
         }
+        if (!Number.isInteger(Number(idx)) || Number(idx) < 0 || Number(idx) >= sermonSlidesArray.length) return;
         turnOffCamera();
         actionStates.clear = false;
         updateActionButtonsUI();
         currentMode = 'sermon';
+        if (typeof wppActiveQueueSourceType !== 'undefined') wppActiveQueueSourceType = '';
         currentSermonIndex = idx;
+        activeSlideIndex = idx;
         sermonDisplayCleared = false;
         updateSermonDisplayClearButtonUI();
         
@@ -374,7 +381,9 @@ function updateSermonDisplayClearButtonUI() {
         document.getElementById('active-content-title').innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span> Khotbah PPT: ${sermonSlidesArray[idx].name}`;
         document.getElementById('active-content-subtitle').textContent = `Slide khotbah JPEG aktif saat ini. Kontrol navigasi dengan keyboard.`;
 
+        renderQueue();
         updateOperatorPreviews();
+        if (typeof wppPublishActiveQueueIndex === 'function') wppPublishActiveQueueIndex();
         broadcastState();
     }
 

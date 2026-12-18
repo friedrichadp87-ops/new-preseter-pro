@@ -900,8 +900,20 @@ function installOutputFullscreenHelper(mode) {
 
 function renderQueue() {
     const container = document.getElementById('slides-queue-container');
+    if (!container) return;
     container.innerHTML = '';
-    if(activeSlides.length === 0) {
+    const sermonMode = currentMode === 'sermon';
+    const queueSlides = sermonMode && !(typeof isWppRemoteDevice === 'function' && isWppRemoteDevice())
+        ? sermonSlidesArray
+        : activeSlides;
+    const activeIndex = sermonMode ? currentSermonIndex : activeSlideIndex;
+    const syncLabel = document.getElementById('active-queue-sync-label');
+    if (syncLabel) {
+        const remote = typeof isWppRemoteDevice === 'function' && isWppRemoteDevice();
+        syncLabel.textContent = remote ? 'SINKRON DENGAN MASTER' : '';
+        syncLabel.classList.toggle('hidden', !remote);
+    }
+    if(queueSlides.length === 0) {
         container.innerHTML = `
             <div class="h-full flex flex-col items-center justify-center text-center p-6 text-gray-500 italic text-xs">
                 <i data-lucide="layers" class="w-8 h-8 mb-2 text-gray-600"></i> Tidak ada antrean slide aktif. Pilih Alkitab atau Lagu di kiri.
@@ -909,36 +921,43 @@ function renderQueue() {
         if (window.lucide) {
             lucide.createIcons();
         }
+        if (typeof wppPublishActiveQueue === 'function') wppPublishActiveQueue();
         return;
     }
-    activeSlides.forEach((slide, idx) => {
+    queueSlides.forEach((slide, idx) => {
         const block = document.createElement('div');
         block.id = `queue-slide-${idx}`;
-        const isActive = idx === activeSlideIndex;
+        const isActive = idx === activeIndex;
         block.className = `p-3 rounded-lg border text-left transition cursor-pointer slide-item group ${isActive ? 'bg-sky-950/60 border-sky-600 shadow-lg shadow-sky-950/40' : 'bg-gray-900/60 border-gray-800 hover:border-gray-700'}`;
         const titleRow = document.createElement('div');
         titleRow.className = 'flex items-center justify-between mb-1';
         const heading = document.createElement('span');
         heading.className = `text-[10px] uppercase font-mono tracking-wider ${isActive ? 'text-sky-400' : 'text-gray-500 group-hover:text-gray-400'}`;
-        heading.textContent = slide.header || '';
+        heading.textContent = slide.header || slide.name || '';
         const slideLabel = document.createElement('span');
         slideLabel.className = 'text-[10px] font-mono text-gray-600';
         slideLabel.textContent = `${slide.wartaPage ? 'Halaman' : 'Slide'} ${idx + 1}`;
         titleRow.append(heading, slideLabel);
         const preview = document.createElement('p');
         preview.className = `text-xs ${isActive ? 'text-white font-semibold' : 'text-gray-300'} whitespace-pre-wrap leading-relaxed`;
-        preview.textContent = slide.text || '';
+        preview.textContent = slide.text || slide.name || '';
         block.append(titleRow, preview);
         block.onclick = () => selectSlide(idx);
         container.appendChild(block);
     });
+    const activeElement = document.getElementById(`queue-slide-${activeIndex}`);
+    if (activeElement) activeElement.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (typeof wppPublishActiveQueue === 'function') wppPublishActiveQueue();
 }
 
 function selectSlide(index) {
     if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
-        sendWppRemoteCommand(currentMode === 'sermon' ? 'SELECT_SERMON_SLIDE' : 'SELECT_SLIDE', { index: Number(index) });
+        if (typeof wppActiveQueueId === 'string' && wppActiveQueueId) {
+            sendWppRemoteCommand('GOTO_SLIDE', { index: Number(index), queueId: wppActiveQueueId });
+        }
         return;
     }
+    if (currentMode === 'sermon') return selectSermonSlide(Number(index));
     turnOffCamera(); 
     
     actionStates.clear = false;
@@ -969,6 +988,7 @@ function selectSlide(index) {
     if (monJemaatImg) monJemaatImg.classList.add('hidden');
     
     updateOperatorPreviews();
+    if (typeof wppPublishActiveQueueIndex === 'function') wppPublishActiveQueueIndex();
     broadcastState();
 }
 
@@ -1181,6 +1201,7 @@ function broadcastState() {
         currentMode: currentMode,
         currentSlideIndex: currentMode === 'sermon' ? Number(currentSermonIndex) : (Number.isInteger(activeSlideIndex) ? activeSlideIndex : -1),
         activeSongTitle: currentMode === 'song' ? String(activeSongTitle || '') : '',
+        queueId: typeof wppActiveQueueId === 'string' ? wppActiveQueueId : '',
         slideQueue: currentMode === 'sermon'
             ? (sermonSlidesArray || []).map(item => ({ header: String(item.name || 'Slide Khotbah'), text: String(item.name || '') }))
             : (activeSlides || []).slice(0, 300).map(item => ({

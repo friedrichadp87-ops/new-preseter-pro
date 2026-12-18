@@ -852,7 +852,7 @@ function normalizeSongSearchText(value) {
             const item = document.createElement('div');
             item.className = "p-2 bg-gray-800/40 border border-gray-800 rounded-lg flex items-center justify-between group";
             item.innerHTML = `
-                <div class="flex-1 min-w-0 flex items-center gap-2 cursor-pointer text-left" onclick="loadSongToQueue('${title.replace(/'/g, "\\'")}')">
+                <div class="flex-1 min-w-0 flex items-center gap-2 cursor-pointer text-left" onclick="loadSongToQueue('${title.replace(/'/g, "\\'")}', 'playlist')">
                     <span class="font-mono text-[10px] text-amber-500 font-bold bg-gray-900 w-5 h-5 rounded flex items-center justify-center shrink-0 border border-gray-800">${idx+1}</span>
                     <div class="font-medium text-gray-300 truncate">${title}</div>
                 </div>
@@ -865,23 +865,26 @@ function normalizeSongSearchText(value) {
         }
     }
 
-    function loadSongToQueue(title) {
+    function loadSongToQueue(title, sourceType = 'song') {
+        const rawLyrics = songBank[title] || '';
+        const blocks = rawLyrics.split(/\n\s*\n/).map(b => b.trim()).filter(b => b.length > 0);
+        const slides = blocks.length === 0
+            ? [{ header: `${title} (Kosong)`, text: '(Lirik lagu kosong atau belum diisi)' }]
+            : blocks.map((block, idx) => ({ header: `${title} (Bait ${idx + 1})`, text: block }));
         if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
-            sendWppRemoteCommand('SELECT_SONG', { title: String(title || '') });
+            wppLoadRemoteQueue(sourceType === 'playlist' ? 'playlist' : 'song', title,
+                'Berhasil menyusun lirik ke dalam rangkaian slide presentasi.',
+                slides.map(slide => ({ label: slide.header, text: slide.text })), 0);
             return;
         }
         actionStates.clear = false;
         updateActionButtonsUI();
         currentMode = 'song';
-        activeSongTitle = title;
-        const rawLyrics = songBank[title] || '';
-        const blocks = rawLyrics.split(/\n\s*\n/).map(b => b.trim()).filter(b => b.length > 0);
-        
-        if (blocks.length === 0) {
-            activeSlides = [{ header: `${title} (Kosong)`, text: `(Lirik lagu kosong atau belum diisi)` }];
-        } else {
-            activeSlides = blocks.map((block, idx) => ({ header: `${title} (Bait ${idx+1})`, text: block }));
+        if (typeof wppActiveQueueSourceType !== 'undefined') {
+            wppActiveQueueSourceType = sourceType === 'playlist' ? 'playlist' : '';
         }
+        activeSongTitle = title;
+        activeSlides = slides;
         activeSlideIndex = 0;
         document.getElementById('active-content-title').innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Musik: ${title}`;
         document.getElementById('active-content-subtitle').textContent = `Berhasil menyusun lirik ke dalam rangkaian slide presentasi.`;

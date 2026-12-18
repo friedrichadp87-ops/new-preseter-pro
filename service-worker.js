@@ -4,7 +4,7 @@
  * Firebase/authentication, remote media, and large Bible datasets are not cached here.
  */
 const WP_CACHE_PREFIX = "webpresenter-pro-shell-";
-const WP_CACHE_VERSION = "20261218-rooms-cooperator-v5";
+const WP_CACHE_VERSION = "20261218-active-queue-v1";
 const WP_CACHE_NAME = WP_CACHE_PREFIX + WP_CACHE_VERSION;
 
 const WP_APP_SHELL = [
@@ -16,14 +16,14 @@ const WP_APP_SHELL = [
   "/css/styles.css?v=20261216-motion-graphics-library-v1",
   "/js/state.js",
   "/js/auth.js",
-  "/js/bible.js",
-  "/js/songs.js",
-  "/js/warta.js",
-  "/js/media.js",
-  "/js/outputs.js?v=20261218-rooms-cooperator-v5",
+  "/js/bible.js?v=20261218-active-queue-v1",
+  "/js/songs.js?v=20261218-active-queue-v1",
+  "/js/warta.js?v=20261218-active-queue-v1",
+  "/js/media.js?v=20261218-active-queue-v1",
+  "/js/outputs.js?v=20261218-active-queue-v1",
   "/js/main.js",
   "/js/assistant-pdf.js",
-  "/js/multi-device-engine.js?v=20261218-rooms-cooperator-v5",
+  "/js/multi-device-engine.js?v=20261218-active-queue-v1",
   "/js/tutorial.js?v=20261215-wlspotlight-v5",
   "/js/pwa-register.js?v=20261218-rooms-cooperator-v5"
 ];
