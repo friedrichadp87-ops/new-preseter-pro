@@ -386,6 +386,14 @@ async function wppStartMasterSession(options = {}) {
         wppDetachRemoteListeners();
         wppUpdateUi();
 
+        // The device taking over may previously have been a Co-Operator and
+        // therefore never loaded PeerJS. Re-initialize it on the new Master PC
+        // so its local camera can still stream to Jemaat, Stage and OBS outputs.
+        if (typeof initPeer === 'function') {
+            try { await initPeer(); }
+            catch (peerError) { console.warn('PeerJS Master belum siap; presentasi tetap dapat berjalan tanpa kamera WebRTC.', peerError); }
+        }
+
         await Promise.all([
             wppPublishMasterCatalog(),
             Promise.resolve().then(() => {
