@@ -185,7 +185,7 @@ function wppUpdateUi() {
     const cameraLabel = document.getElementById('txt-remote-camera');
     const cameraOn = Boolean(wppLiveStateCache?.cameraOn ?? wppLiveStateCache?.cameraLive);
     if (cameraButton) {
-        cameraButton.disabled = !remote;
+        cameraButton.disabled = false;
         cameraButton.setAttribute('aria-pressed', cameraOn ? 'true' : 'false');
         cameraButton.className = cameraOn
             ? 'bg-rose-700 hover:bg-rose-600 border border-rose-600 rounded-lg py-3 text-white font-semibold text-[11px] flex items-center justify-center gap-2'
@@ -779,10 +779,6 @@ function startWppMultiDeviceEngine(role = 'operator') {
     });
     wppListenToMaster();
     wppUpdateUi();
-    if (!isWppRemoteDevice() && !wppIsMaster && typeof initPeer === 'function') {
-        // Load PeerJS only on a device that is not acting as a Remote Co-Operator.
-        initPeer();
-    }
 }
 
 function getWppEngineReady() {
@@ -790,12 +786,12 @@ function getWppEngineReady() {
     return Boolean(database && currentUser?.uid);
 }
 
-function stopWppMultiDeviceEngine() {
+function stopWppMultiDeviceEngine(options = {}) {
     if (wppMasterCallback && wppMasterRef) wppMasterRef.off('value', wppMasterCallback);
     wppDetachRemoteListeners();
     wppDetachMasterCommandListener();
     wppStopMasterHeartbeat();
-    if (wppMasterOnDisconnectRef) {
+    if (wppMasterOnDisconnectRef && !options.preserveOnDisconnect) {
         wppMasterOnDisconnectRef.onDisconnect().cancel().catch(() => {});
         wppMasterOnDisconnectRef = null;
     }
