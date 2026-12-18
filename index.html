@@ -20,8 +20,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <!-- Lucide 0.263: gunakan nama ikon yang tersedia pada versi UMD yang dipatok -->
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
-  <!-- SDK PeerJS & Google Firebase Legacy/Compat Libraries agar kompatibel di satu file HTML -->
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- Firebase Legacy/Compat Libraries agar kompatibel di satu file HTML. PeerJS dimuat saat fitur kamera/output dipakai. -->
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
@@ -1357,9 +1356,6 @@
       </div>
     </section>
   </div>
-
-  <!-- PDF.js pinned classic build; worker version must match the library version. -->
-  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 
   <!-- Skrip aplikasi klasik berurutan; fungsi global tetap kompatibel dengan atribut inline. -->
   <script src="./js/state.js"></script>
