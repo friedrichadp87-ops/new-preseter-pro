@@ -1,6 +1,40 @@
 /* WebPresenter Pro — output windows, presentation rendering, monitor selection, OBS, and remote control. */
 
+/*
+ * PeerJS is only needed for legacy direct camera streams between the Operator
+ * and output windows. Load it on demand so login, WL, and Remote Operator
+ * startup do not download this dependency.
+ */
+let wppPeerJsLoadPromise = null;
 
+function ensurePeerJsLoaded() {
+    if (typeof window.Peer === 'function') return Promise.resolve(window.Peer);
+    if (wppPeerJsLoadPromise) return wppPeerJsLoadPromise;
+
+    wppPeerJsLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+        script.async = true;
+        script.dataset.wppPeerjsLoader = 'true';
+        script.onload = () => {
+            if (typeof window.Peer === 'function') {
+                resolve(window.Peer);
+                return;
+            }
+            wppPeerJsLoadPromise = null;
+            script.remove();
+            reject(new Error('Library PeerJS berhasil diunduh tetapi tidak menyediakan API Peer.'));
+        };
+        script.onerror = () => {
+            wppPeerJsLoadPromise = null;
+            script.remove();
+            reject(new Error('Library PeerJS tidak dapat dimuat. Periksa koneksi internet.'));
+        };
+        document.head.appendChild(script);
+    });
+
+    return wppPeerJsLoadPromise;
+}
 
 function queueSettingsCloudUpdate(patch) {
     Object.assign(pendingSettingsPatch, patch);
@@ -211,11 +245,19 @@ function connectOutputCameraDataConnection() {
     });
 }
 
-function connectOutputCameraPeer(mode, masterPeerId) {
+async function connectOutputCameraPeer(mode, masterPeerId) {
     if (!['jemaat', 'stage', 'obs'].includes(mode)) return;
     const resolvedMasterId = masterPeerId ||
         (window.opener && window.opener.webPresenterPeerId) || '';
-    if (!resolvedMasterId || typeof Peer !== 'function') return;
+    if (!resolvedMasterId) return;
+
+    try {
+        await ensurePeerJsLoaded();
+    } catch (error) {
+        console.warn('Fitur kamera langsung pada layar output tidak tersedia.', error);
+        return;
+    }
+    if (typeof window.Peer !== 'function') return;
 
     outputViewMode = mode;
     if (outputMasterPeerId !== resolvedMasterId) {
@@ -227,7 +269,7 @@ function connectOutputCameraPeer(mode, masterPeerId) {
     }
 
     if (!outputMediaPeer) {
-        outputMediaPeer = new Peer();
+        outputMediaPeer = new window.Peer();
         outputMediaPeer.on('open', () => connectOutputCameraDataConnection());
         outputMediaPeer.on('call', incomingCall => {
             if (outputMediaCall && outputMediaCall !== incomingCall) {
@@ -1441,10 +1483,20 @@ function broadcastState() {
     if (typeof publishWppLiveState === 'function') publishWppLiveState(payload);
 }
 
-function initPeer() {
+async function initPeer() {
     // PeerJS hanya untuk PC Operator Master dan output lama; Remote Multi-Device tidak membuat Peer Master lokal.
     if (currentAppAccessMode !== 'operator' || peer || (typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode())) return;
-    peer = new Peer();
+
+    try {
+        await ensurePeerJsLoaded();
+    } catch (error) {
+        console.warn('Fitur koneksi kamera langsung belum tersedia.', error);
+        return;
+    }
+
+    // Periksa ulang setelah unduhan selesai; mode bisa berubah selama menunggu.
+    if (currentAppAccessMode !== 'operator' || peer || (typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode())) return;
+    peer = new window.Peer();
     peer.on('open', (id) => {
         myPeerId = id;
         // Expose ID secara eksplisit agar jendela output/OBS dapat meminta stream kamera master.
@@ -1496,9 +1548,20 @@ function initPeer() {
     });
 }
 
-function connectToRemoteTarget() {
-    const targetId = document.getElementById('remote-target-id').value.trim();
-    if(!targetId) return;
+async function connectToRemoteTarget() {
+    const targetInput = document.getElementById('remote-target-id');
+    const targetId = targetInput ? targetInput.value.trim() : '';
+    if (!targetId) return;
+
+    // This legacy direct connection may be opened before the lazy PeerJS
+    // request finishes; wait for initialization before using peer.connect().
+    if (typeof initPeer === 'function') await initPeer();
+    if (!peer || typeof peer.connect !== 'function') {
+        if (typeof showToast === 'function') {
+            showToast('Koneksi belum tersedia', 'Fitur koneksi langsung belum siap. Coba lagi setelah beberapa saat.', 'error');
+        }
+        return;
+    }
     if(remoteConn) remoteConn.close();
     
     remoteConn = peer.connect(targetId);
