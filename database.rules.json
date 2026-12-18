@@ -9,7 +9,7 @@
     "public_overlays": {
       "$overlayId": {
         ".read": true,
-        ".write": "auth != null && newData.child('ownerUid').val() === auth.uid && (!data.exists() || !data.child('ownerUid').exists() || data.child('ownerUid').val() === auth.uid)",
+        ".write": "auth != null && newData.child('ownerUid').val() === auth.uid && (!data.exists() || data.child('ownerUid').val() === auth.uid)",
         ".validate": "newData.hasChildren(['ownerUid','updatedAt','state']) && newData.child('ownerUid').isString() && newData.child('ownerUid').val() === auth.uid && newData.child('updatedAt').isNumber() && newData.child('state').child('sentAt').isNumber()"
       }
     },
