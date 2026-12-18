@@ -274,6 +274,223 @@ function wppApplyRemoteLiveState(data) {
     if (typeof updateCameraButtonUI === 'function') updateCameraButtonUI();
 }
 
+
+/* Remote / Master listener lifecycle.
+   These helpers are intentionally kept together so every RTDB subscription
+   has a single matching detach path. */
+function wppAttachRemoteListeners() {
+    if (!wppRoomRef || !isWppRemoteDevice()) return;
+
+    if (!wppLiveStateRef) {
+        wppLiveStateRef = wppRoomRef.child('live_state');
+        wppLiveStateCallback = snapshot => {
+            wppApplyRemoteLiveState(snapshot.val() || {});
+        };
+        wppLiveStateRef.on('value', wppLiveStateCallback, error => {
+            console.error('Live state Master gagal dibaca.', error);
+            wppSetText('wpp-master-status', 'Koneksi live state gagal: ' + (error.message || 'kesalahan Firebase.'));
+        });
+    }
+
+    if (!wppCatalogRef) {
+        wppCatalogRef = wppRoomRef.child('master_catalog');
+        wppCatalogCallback = snapshot => {
+            wppCatalogCache = Object.assign({
+                backgrounds: [],
+                videos: [],
+                cameras: [],
+                sermonSlides: [],
+                motion: []
+            }, snapshot.val() || {});
+
+            if (typeof renderMediaGallery === 'function') renderMediaGallery();
+            wppUpdateRemoteSermonList();
+        };
+        wppCatalogRef.on('value', wppCatalogCallback, error => {
+            console.error('Katalog Master gagal dibaca.', error);
+        });
+    }
+}
+
+function wppDetachRemoteListeners() {
+    if (wppLiveStateRef && wppLiveStateCallback) {
+        wppLiveStateRef.off('value', wppLiveStateCallback);
+    }
+    if (wppCatalogRef && wppCatalogCallback) {
+        wppCatalogRef.off('value', wppCatalogCallback);
+    }
+
+    wppLiveStateRef = null;
+    wppLiveStateCallback = null;
+    wppCatalogRef = null;
+    wppCatalogCallback = null;
+}
+
+function wppAttachMasterCommandListener() {
+    if (!wppRoomRef || wppCommandRef || !wppIsMaster) return;
+
+    wppCommandRef = wppRoomRef.child('remote_commands');
+    wppCommandCallback = snapshot => {
+        const commandId = snapshot.key;
+        const command = snapshot.val();
+        if (!commandId || !command) return;
+
+        // Execute in a serialized queue so fast taps from the Remote keep order.
+        wppMasterCommandQueue = wppMasterCommandQueue
+            .then(() => wppProcessMasterCommand(commandId, command))
+            .catch(error => {
+                console.error('Antrean perintah Master gagal.', error);
+            });
+    };
+
+    wppCommandRef.on('child_added', wppCommandCallback, error => {
+        console.error('Listener antrean Remote gagal.', error);
+        showToast('Remote Error', error.message || 'Antrean perintah tidak dapat dibaca.', 'error');
+    });
+}
+
+function wppDetachMasterCommandListener() {
+    if (wppCommandRef && wppCommandCallback) {
+        wppCommandRef.off('child_added', wppCommandCallback);
+    }
+    wppCommandRef = null;
+    wppCommandCallback = null;
+}
+
+async function wppProcessMasterCommand(commandId, command) {
+    if (!commandId || !command || !wppIsMaster || !wppRoomRef || !wppMasterRef) return;
+
+    const commandRef = wppRoomRef.child('remote_commands/' + commandId);
+    const senderDeviceId = String(command.senderDeviceId || '');
+    const createdAt = Number(command.createdAt || 0);
+    const localStartedAt = Number(wppMasterStartedAt || wppMasterRecord?.startedAt || 0);
+
+    // A command from this PC, an empty sender, or an earlier Master session
+    // must never be executed by the current Master.
+    if (!senderDeviceId || senderDeviceId === remoteDeviceId ||
+        !createdAt || !localStartedAt || createdAt < localStartedAt) {
+        await commandRef.remove().catch(error => {
+            console.warn('Perintah Remote kedaluwarsa belum dapat dihapus.', error);
+        });
+        return;
+    }
+
+    // Claim before execution; a reconnect or repeated child_added event will
+    // not run an already claimed command a second time.
+    const claim = await commandRef.transaction(current => {
+        if (!current || current._processingBy) return;
+        return Object.assign({}, current, {
+            _processingBy: WPP_MASTER_TAB_ID,
+            _processingAt: wppNow()
+        });
+    }, undefined, false);
+
+    if (!claim.committed) return;
+
+    let keepForNewMaster = false;
+    try {
+        const activeSnapshot = await wppMasterRef.once('value');
+        const activeMaster = activeSnapshot.val() || {};
+        const ownsLease = activeMaster.deviceId === remoteDeviceId &&
+            activeMaster.sessionId === WPP_MASTER_TAB_ID &&
+            activeMaster.status === 'online' &&
+            wppIsMaster;
+
+        if (!ownsLease) {
+            // If a new Master already owns a newer session, release the claim
+            // so that its command listener can process this still-valid command.
+            const activeStartedAt = Number(activeMaster.startedAt || 0);
+            keepForNewMaster = activeMaster.status === 'online' &&
+                activeMaster.deviceId !== remoteDeviceId &&
+                createdAt >= activeStartedAt;
+            return;
+        }
+
+        const activeStartedAt = Number(activeMaster.startedAt || 0);
+        if (!createdAt || createdAt < activeStartedAt || senderDeviceId === activeMaster.deviceId) return;
+
+        await wppExecuteMasterAction(
+            String(claim.snapshot.val()?.action || command.action || '').toUpperCase(),
+            claim.snapshot.val()?.payload || command.payload || {}
+        );
+    } catch (error) {
+        console.error('Perintah Remote gagal dieksekusi pada PC Master.', error);
+        showToast('Perintah Remote Gagal', error.message || 'Tindakan tidak dapat dijalankan pada PC Master.', 'error');
+    } finally {
+        if (keepForNewMaster) {
+            // Remove our temporary claim without deleting the command itself.
+            await commandRef.transaction(current => {
+                if (!current || current._processingBy !== WPP_MASTER_TAB_ID) return;
+                const queued = Object.assign({}, current);
+                delete queued._processingBy;
+                delete queued._processingAt;
+                return queued;
+            }, undefined, false).catch(error => {
+                console.warn('Klaim perintah tidak dapat dilepas untuk Master baru.', error);
+            });
+        } else {
+            await commandRef.remove().catch(error => {
+                console.warn('Perintah yang selesai belum dapat dihapus.', error);
+            });
+        }
+    }
+}
+
+function wppStartMasterHeartbeat() {
+    if (!wppIsMaster || !wppMasterRef || wppMasterHeartbeatTimer) return;
+
+    let heartbeatInFlight = false;
+    const masterRef = wppMasterRef;
+
+    const heartbeat = async () => {
+        if (!wppIsMaster || !masterRef || masterRef !== wppMasterRef || heartbeatInFlight) return;
+        heartbeatInFlight = true;
+
+        try {
+            const timestamp = wppNow();
+            const result = await masterRef.transaction(existing => {
+                if (!existing ||
+                    existing.deviceId !== remoteDeviceId ||
+                    existing.sessionId !== WPP_MASTER_TAB_ID ||
+                    existing.status !== 'online') {
+                    return;
+                }
+                return Object.assign({}, existing, { lastSeen: timestamp });
+            }, undefined, false);
+
+            if (!result.committed) {
+                // The lease was replaced or removed. Stop accepting commands
+                // immediately instead of continuing as a ghost Master.
+                wppIsMaster = false;
+                wppStopMasterHeartbeat();
+                wppDetachMasterCommandListener();
+                if (localStorage.getItem(WPP_MASTER_TAB_LOCK_KEY) === WPP_MASTER_TAB_ID) {
+                    localStorage.removeItem(WPP_MASTER_TAB_LOCK_KEY);
+                }
+                wppUpdateUi();
+                return;
+            }
+
+            wppMasterRecord = result.snapshot.val() || wppMasterRecord;
+        } catch (error) {
+            console.warn('Heartbeat Master gagal memperbarui lastSeen.', error);
+        } finally {
+            heartbeatInFlight = false;
+        }
+    };
+
+    // First heartbeat happens immediately; subsequent updates keep the lease fresh.
+    heartbeat();
+    wppMasterHeartbeatTimer = setInterval(heartbeat, WPP_HEARTBEAT_MS);
+}
+
+function wppStopMasterHeartbeat() {
+    if (wppMasterHeartbeatTimer) {
+        clearInterval(wppMasterHeartbeatTimer);
+    }
+    wppMasterHeartbeatTimer = null;
+}
+
 function wppListenToMaster() {
     if (!wppMasterRef || wppMasterCallback) return;
     wppMasterCallback = snapshot => {
@@ -296,7 +513,7 @@ function wppListenToMaster() {
             if (!wasRemote && typeof stopCameraStreamsToOutputs === 'function') stopCameraStreamsToOutputs();
         } else {
             wppDetachRemoteListeners();
-            if (!wppIsMaster && !wppMasterIsOnline() && currentAppAccessMode === 'operator' && typeof initPeer === 'function') initPeer();
+            if (!wppIsMaster && !wppIsMasterOnline() && currentAppAccessMode === 'operator' && typeof initPeer === 'function') initPeer();
             if (wasRemote && wppAutoMasterEnabled() && !wppMasterStartInFlight) wppStartMasterSession({ automatic: true }).catch(error => console.warn('Auto-Master setelah Master offline gagal.', error));
         }
         wppUpdateUi();
@@ -326,6 +543,7 @@ async function wppStartMasterSession(options = {}) {
     const masterRef = roomRef.child('master');
     wppMasterRef = masterRef;
     const startedAt = wppNow();
+    let leaseCommitted = false;
     const nextMaster = {
         deviceId: remoteDeviceId,
         deviceName: wppDeviceName(),
@@ -375,6 +593,7 @@ async function wppStartMasterSession(options = {}) {
             return false;
         }
 
+        leaseCommitted = true;
         wppMasterSessionId = WPP_MASTER_TAB_ID;
         wppMasterStartedAt = startedAt;
         wppMasterRecord = nextMaster;
@@ -403,11 +622,45 @@ async function wppStartMasterSession(options = {}) {
         if (!options.automatic) showToast('Master Aktif', 'PC ini sekarang menjadi pusat kendali. Perangkat dengan akun yang sama langsung dapat terhubung.', 'success');
         return true;
     } catch (error) {
-        if (wppMasterOnDisconnectRef) {
+        // If an error occurs after the transaction committed, explicitly release
+        // our lease. Never leave a live RTDB Master record while local state says
+        // this device is BELUM AKTIF.
+        let leaseRolledBack = !leaseCommitted;
+        if (leaseCommitted && masterRef) {
+            try {
+                const rollback = await masterRef.transaction(existing => {
+                    if (!existing ||
+                        existing.deviceId !== remoteDeviceId ||
+                        existing.sessionId !== WPP_MASTER_TAB_ID) {
+                        return;
+                    }
+                    return Object.assign({}, existing, {
+                        status: 'offline',
+                        lastSeen: wppNow()
+                    });
+                }, undefined, false);
+                leaseRolledBack = Boolean(rollback.committed);
+                if (leaseRolledBack) wppMasterRecord = rollback.snapshot.val() || wppMasterRecord;
+            } catch (rollbackError) {
+                console.error('Rollback lease Master gagal; lease akan kedaluwarsa melalui heartbeat/onDisconnect.', rollbackError);
+            }
+        }
+
+        wppIsMaster = false;
+        wppStopMasterHeartbeat();
+        wppDetachMasterCommandListener();
+        wppDetachRemoteListeners();
+        wppMasterStartedAt = 0;
+        wppMasterSessionId = '';
+        if (localStorage.getItem(WPP_MASTER_TAB_LOCK_KEY) === WPP_MASTER_TAB_ID) {
+            localStorage.removeItem(WPP_MASTER_TAB_LOCK_KEY);
+        }
+
+        if (wppMasterOnDisconnectRef && leaseRolledBack) {
             await wppMasterOnDisconnectRef.onDisconnect().cancel().catch(() => {});
             wppMasterOnDisconnectRef = null;
         }
-        wppIsMaster = false;
+        // Keep onDisconnect registered if rollback failed, as a second safety net.
         console.error('Master tidak dapat diaktifkan.', error);
         if (!options.automatic) showToast('Gagal Mengaktifkan Master', error.message || 'Sesi Master tidak dapat disimpan ke Firebase.', 'error');
         return false;
