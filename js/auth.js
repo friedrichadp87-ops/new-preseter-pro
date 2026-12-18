@@ -524,20 +524,12 @@ function getFriendlyAuthError(error) {
                         console.error('Login berhasil, tetapi data cloud gagal disiapkan.', error);
                         showToast('Sinkronisasi Cloud', `Login berhasil, tetapi data gagal dimuat: ${error.message}`, 'error');
                     }
-                    const query = new URLSearchParams(window.location.search);
-
-                    // Multi-Device Remote memakai dashboard Operator yang sama;
-                    // seluruh handler tombol akan meneruskan perintah ke PC Master.
-                    if (query.get('multiRemote') === '1') {
-                        if (typeof enterAppMode === 'function') enterAppMode('operator');
-                    } else if (query.get('remote') === '1') {
-                        // Tautan Remote lama diarahkan ke Multi-Device; jangan aktifkan rooms/{uid}/remote.
-                        query.delete('remote');
-                        query.set('multiRemote', '1');
-                        window.location.replace(window.location.pathname + '?' + query.toString());
-                        return;
-                    } else if (!isOutputView() && !currentAppAccessMode) {
-                        showAppModeSelection();
+                    if (!isOutputView()) {
+                        if (typeof wppHandleAuthenticatedLogin === 'function') {
+                            await wppHandleAuthenticatedLogin();
+                        } else if (!currentAppAccessMode) {
+                            showAppModeSelection();
+                        }
                     }
                 } else {
                     if (typeof stopRemoteCloudControl === 'function') {
