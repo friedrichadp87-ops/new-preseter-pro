@@ -4,7 +4,7 @@
  * Firebase/authentication, remote media, and large Bible datasets are not cached here.
  */
 const WP_CACHE_PREFIX = "webpresenter-pro-shell-";
-const WP_CACHE_VERSION = "20261218-rooms-cooperator-v4";
+const WP_CACHE_VERSION = "20261218-rooms-cooperator-v5";
 const WP_CACHE_NAME = WP_CACHE_PREFIX + WP_CACHE_VERSION;
 
 const WP_APP_SHELL = [
@@ -20,12 +20,12 @@ const WP_APP_SHELL = [
   "/js/songs.js",
   "/js/warta.js",
   "/js/media.js",
-  "/js/outputs.js?v=20261218-rooms-cooperator-v4",
+  "/js/outputs.js?v=20261218-rooms-cooperator-v5",
   "/js/main.js",
   "/js/assistant-pdf.js",
-  "/js/multi-device-engine.js?v=20261218-rooms-cooperator-v4",
+  "/js/multi-device-engine.js?v=20261218-rooms-cooperator-v5",
   "/js/tutorial.js?v=20261215-wlspotlight-v5",
-  "/js/pwa-register.js?v=20261218-rooms-cooperator-v4"
+  "/js/pwa-register.js?v=20261218-rooms-cooperator-v5"
 ];
 
 self.addEventListener("install", (event) => {
@@ -99,13 +99,13 @@ self.addEventListener("fetch", (event) => {
   if (!isAppAsset) return;
 
   event.respondWith((async () => {
-    const cached = await caches.match(request, { ignoreSearch: true });
+    const cache = await caches.open(WP_CACHE_NAME);
+    const cached = await cache.match(request, { ignoreSearch: true });
     if (cached) return cached;
 
     try {
       const response = await fetch(request);
       if (response && response.ok) {
-        const cache = await caches.open(WP_CACHE_NAME);
         await cache.put(request, response.clone());
       }
       return response;

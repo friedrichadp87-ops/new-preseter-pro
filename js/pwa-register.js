@@ -5,6 +5,10 @@
 (function registerWebPresenterPWA() {
   if (!("serviceWorker" in navigator)) return;
 
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    window.location.reload();
+  });
+
   const isLocalhost =
     window.location.hostname === "localhost" ||
     window.location.hostname === "127.0.0.1";
