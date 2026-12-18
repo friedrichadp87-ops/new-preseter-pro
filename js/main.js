@@ -94,8 +94,7 @@ function showAppModeSelection() {
 function enterAppMode(mode) {
     const selectedMode = mode === 'assistant' ? 'assistant' : 'operator';
     currentAppAccessMode = selectedMode;
-    const multiRemoteMode = typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode();
-    document.body.classList.toggle('wpp-remote-operator-mode', selectedMode === 'operator' && multiRemoteMode);
+    document.body.classList.remove('wpp-remote-operator-mode');
     document.getElementById('mode-selection-screen')?.classList.add('hidden');
     const operatorSwitch = document.getElementById('operator-mode-switch');
     const assistantWorkspace = document.getElementById('assistant-workspace');
@@ -108,18 +107,10 @@ function enterAppMode(mode) {
             operatorSwitch.classList.remove('hidden');
             operatorSwitch.classList.add('flex');
         }
-        // Satu dashboard Operator dipakai oleh Master maupun perangkat Remote.
-        // Remote memakai URL multiRemote=1 dan meneruskan klik ke PC Master.
-        if (!(typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode()) && typeof initPeer === 'function') initPeer();
-        if (typeof wppIsMultiRemoteMode === 'function' && wppIsMultiRemoteMode()) {
-            if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
-            if (typeof startWppMultiDeviceEngine === 'function') startWppMultiDeviceEngine('remote_operator');
-        } else {
-            // Multi-Device adalah satu-satunya sistem Remote aktif. Matikan listener
-            // legacy rooms/{uid}/remote agar tidak menimbulkan permission_denied.
-            if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
-            if (typeof startWppMultiDeviceEngine === 'function') startWppMultiDeviceEngine('operator');
-        }
+        // Satu workspace penuh dipakai Master maupun Co-Operator.
+        // Peran ditentukan realtime dari rooms/{uid}/master setelah akun terverifikasi.
+        if (typeof stopRemoteCloudControl === 'function') stopRemoteCloudControl();
+        if (typeof startWppMultiDeviceEngine === 'function') startWppMultiDeviceEngine('operator');
         showToast('Mode Operator', 'Dashboard utama WebPresenter Pro siap digunakan.', 'success');
         return;
     }
