@@ -248,6 +248,18 @@ function wppApplyRemoteLiveState(data) {
                 logo: data.states.logo === true
             };
         }
+        if (data.worshipMotion && typeof data.worshipMotion === 'object') {
+            const motion = data.worshipMotion;
+            worshipMotionEnabled = motion.enabled !== false;
+            if (typeof WORSHIP_MOTION_PRESETS !== 'undefined' &&
+                Object.prototype.hasOwnProperty.call(WORSHIP_MOTION_PRESETS, motion.preset)) {
+                worshipMotionPreset = motion.preset;
+            }
+            worshipMotionTarget = 'jemaat';
+            worshipMotionTrigger = motion.trigger === 'song-start' ? 'song-start' : 'every-slide';
+            worshipMotionDuration = Math.max(200, Math.min(1500, Number(motion.duration) || 750));
+            if (typeof renderWorshipMotionPanel === 'function') renderWorshipMotionPanel();
+        }
         if (data.bg && typeof data.bg === 'object' && data.bg.type !== 'camera' &&
             typeof data.bg.value === 'string' && !data.bg.value.startsWith('data:')) {
             configBg = { type: data.bg.type, value: data.bg.value };
