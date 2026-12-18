@@ -1146,11 +1146,11 @@ function broadcastState() {
     // Jangan kirim state default (misalnya background hitam) sebelum role Operator dipilih.
     if (currentAppAccessMode !== 'operator') return;
     if (typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) return;
-    const sermonMode = currentMode === 'sermon';
-    const currentSlide = sermonMode
+    const isSermonMode = currentMode === 'sermon';
+    const currentSlide = isSermonMode
         ? (sermonSlidesArray[currentSermonIndex] || null)
         : (activeSlides[activeSlideIndex] || null);
-    const nextSlide = sermonMode
+    const nextSlide = isSermonMode
         ? (sermonSlidesArray[currentSermonIndex + 1] || null)
         : (activeSlides[activeSlideIndex + 1] || null);
     const sentAt = Math.max(Date.now(), lastBroadcastAt + 1);
@@ -1173,8 +1173,8 @@ function broadcastState() {
             duration: Math.max(200, Math.min(1500, Number(worshipMotionDuration) || 750))
         },
         churchName: currentChurchName,
-        currentText: sermonMode ? (currentSlide ? 'Slide Khotbah: ' + String(currentSlide.name || '') : '') : (currentSlide ? currentSlide.text : ''),
-        nextText: sermonMode ? (nextSlide ? 'Berikutnya: ' + String(nextSlide.name || '') : '') : (nextSlide ? nextSlide.text : ''),
+        currentText: isSermonMode ? (currentSlide ? 'Slide Khotbah: ' + String(currentSlide.name || '') : '') : (currentSlide ? currentSlide.text : ''),
+        nextText: isSermonMode ? (nextSlide ? 'Berikutnya: ' + String(nextSlide.name || '') : '') : (nextSlide ? nextSlide.text : ''),
         currentReference: currentMode === 'bible' ? getSlideDisplayReference(currentSlide) : '',
         nextReference: currentMode === 'bible' ? getSlideDisplayReference(nextSlide) : '',
         bibleTranslation: currentMode === 'bible' ? getActiveBibleDisplayName() : '',

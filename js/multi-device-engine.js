@@ -628,6 +628,7 @@ async function wppStartMasterSession(options = {}) {
                 broadcastState();
             }
         } catch (broadcastError) {
+            // Live-state delivery is best-effort; do not roll back an acquired Master lease.
             console.warn('Master aktif, tetapi sinkronisasi live state/overlay gagal.', broadcastError);
         }
         if (!options.automatic) showToast('Master Aktif', 'PC ini sekarang menjadi pusat kendali. Perangkat dengan akun yang sama langsung dapat terhubung.', 'success');

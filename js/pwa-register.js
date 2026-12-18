@@ -13,7 +13,7 @@
 
   function register() {
     navigator.serviceWorker
-      .register("/service-worker.js", { scope: "/" })
+      .register("/service-worker.js", { scope: "/", updateViaCache: "none" })
       .then((registration) => {
         console.info("[WebPresenter PWA] Service Worker aktif.", registration.scope);
       })
