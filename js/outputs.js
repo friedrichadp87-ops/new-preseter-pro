@@ -1026,8 +1026,13 @@ function updateOperatorPreviews() {
     const monStageReference = document.getElementById('monitor-stage-reference');
     const monStageNext = document.getElementById('monitor-stage-next');
     const monStageNextReference = document.getElementById('monitor-stage-next-reference');
-    const currentSlide = activeSlides[activeSlideIndex] || null;
-    const nextSlide = activeSlides[activeSlideIndex + 1] || null;
+    const sermonMode = currentMode === 'sermon';
+    const currentSlide = sermonMode
+        ? (sermonSlidesArray[currentSermonIndex] || null)
+        : (activeSlides[activeSlideIndex] || null);
+    const nextSlide = sermonMode
+        ? (sermonSlidesArray[currentSermonIndex + 1] || null)
+        : (activeSlides[activeSlideIndex + 1] || null);
     
     const monJemaatBg = document.getElementById('monitor-jemaat-bg');
     const monStageBg = document.getElementById('monitor-stage-bg');
@@ -1163,8 +1168,8 @@ function broadcastState() {
             duration: Math.max(200, Math.min(1500, Number(worshipMotionDuration) || 750))
         },
         churchName: currentChurchName,
-        currentText: currentSlide ? currentSlide.text : '',
-        nextText: nextSlide ? nextSlide.text : '',
+        currentText: sermonMode ? (currentSlide ? 'Slide Khotbah: ' + String(currentSlide.name || '') : '') : (currentSlide ? currentSlide.text : ''),
+        nextText: sermonMode ? (nextSlide ? 'Berikutnya: ' + String(nextSlide.name || '') : '') : (nextSlide ? nextSlide.text : ''),
         currentReference: currentMode === 'bible' ? getSlideDisplayReference(currentSlide) : '',
         nextReference: currentMode === 'bible' ? getSlideDisplayReference(nextSlide) : '',
         bibleTranslation: currentMode === 'bible' ? getActiveBibleDisplayName() : '',
@@ -1869,24 +1874,6 @@ window.addEventListener('keydown', (e) => {
         return;
     }
 
-    if (new URLSearchParams(window.location.search).get('remote') === '1') {
-        if (e.key === 'ArrowDown' || e.key === ' ' || e.key === 'PageDown') {
-            e.preventDefault();
-            sendCloudRemoteCommand('nav', { direction: 'down' });
-        } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
-            e.preventDefault();
-            sendCloudRemoteCommand('nav', { direction: 'up' });
-        } else if (e.key.toLowerCase() === 'c') {
-            sendCloudRemoteCommand('toggle', { target: 'clear' });
-        } else if (e.key.toLowerCase() === 'b') {
-            sendCloudRemoteCommand('toggle', { target: 'black' });
-        } else if (e.key.toLowerCase() === 'l') {
-            sendCloudRemoteCommand('toggle', { target: 'logo' });
-        } else if (e.key.toLowerCase() === 'k') {
-            sendCloudRemoteCommand('camera');
-        }
-        return;
-    }
 
     if (e.key === 'ArrowDown' || e.key === ' ' || e.key === 'PageDown') {
         e.preventDefault();
@@ -1900,7 +1887,7 @@ window.addEventListener('keydown', (e) => {
         toggleAction('black');
     } else if (e.key.toLowerCase() === 'l') {
         toggleAction('logo');
-    } else if (e.key.toLowerCase() === 'k' && typeof isWppRemoteDevice === 'function' && isWppRemoteDevice()) {
+    } else if (e.key.toLowerCase() === 'k') {
         toggleLiveCamera();
     }
 });
