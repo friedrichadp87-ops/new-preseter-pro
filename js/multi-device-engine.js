@@ -26,6 +26,8 @@ let wppMasterRecord = null;
 let wppMasterSessionId = '';
 let wppMasterStartedAt = 0;
 let wppServerTimeOffset = 0;
+let wppServerOffsetRef = null;
+let wppServerOffsetCallback = null;
 let wppEngineStarted = false;
 let wppMasterStartInFlight = false;
 let wppMasterStopInFlight = false;
@@ -776,9 +778,11 @@ function startWppMultiDeviceEngine(role = 'operator') {
     wppEngineStarted = true;
     wppRoomRef = room;
     wppMasterRef = room.child('master');
-    firebase.database().ref('.info/serverTimeOffset').on('value', snapshot => {
+    wppServerOffsetRef = firebase.database().ref('.info/serverTimeOffset');
+    wppServerOffsetCallback = snapshot => {
         wppServerTimeOffset = Number(snapshot.val() || 0);
-    });
+    };
+    wppServerOffsetRef.on('value', wppServerOffsetCallback);
     wppListenToMaster();
     wppStartMasterWatchTimer();
     wppUpdateUi();
@@ -792,6 +796,11 @@ function getWppEngineReady() {
 function stopWppMultiDeviceEngine(options = {}) {
     if (wppMasterWatchTimer) clearInterval(wppMasterWatchTimer);
     wppMasterWatchTimer = null;
+    if (wppServerOffsetRef && wppServerOffsetCallback) {
+        wppServerOffsetRef.off('value', wppServerOffsetCallback);
+    }
+    wppServerOffsetRef = null;
+    wppServerOffsetCallback = null;
     if (wppMasterCallback && wppMasterRef) wppMasterRef.off('value', wppMasterCallback);
     wppDetachRemoteListeners();
     wppDetachMasterCommandListener();
@@ -821,6 +830,7 @@ function wppStartMasterWatchTimer() {
         if (wppRemoteStatus !== 'connected' || wppIsMaster || wppIsMasterOnline()) return;
         wppRemoteStatus = 'offline';
         wppDetachRemoteListeners();
+        if (!wppIsMaster && currentAppAccessMode === 'operator' && typeof initPeer === 'function') initPeer();
         wppUpdateUi();
         if (wppAutoMasterEnabled() && currentAppAccessMode === 'operator' && !wppMasterStartInFlight) {
             wppStartMasterSession({ automatic: true }).catch(error => console.warn('Auto-Master setelah koneksi Master kedaluwarsa gagal.', error));
