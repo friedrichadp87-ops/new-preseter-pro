@@ -19,6 +19,7 @@ let wppLiveStateCallback = null;
 let wppCatalogCallback = null;
 let wppCommandCallback = null;
 let wppMasterHeartbeatTimer = null;
+let wppMasterWatchTimer = null;
 let wppIsMaster = false;
 let wppMultiDeviceRole = 'operator';
 let wppMasterRecord = null;
@@ -233,6 +234,7 @@ function wppApplyRemoteLiveState(data) {
         if (data.currentMode) currentMode = String(data.currentMode);
         if (currentMode === 'sermon') {
             currentSermonIndex = Number.isInteger(Number(data.currentSlideIndex)) ? Number(data.currentSlideIndex) : -1;
+            activeSlideIndex = currentSermonIndex;
         } else {
             activeSlideIndex = Number.isInteger(Number(data.currentSlideIndex)) ? Number(data.currentSlideIndex) : -1;
         }
@@ -778,6 +780,7 @@ function startWppMultiDeviceEngine(role = 'operator') {
         wppServerTimeOffset = Number(snapshot.val() || 0);
     });
     wppListenToMaster();
+    wppStartMasterWatchTimer();
     wppUpdateUi();
 }
 
@@ -787,6 +790,8 @@ function getWppEngineReady() {
 }
 
 function stopWppMultiDeviceEngine(options = {}) {
+    if (wppMasterWatchTimer) clearInterval(wppMasterWatchTimer);
+    wppMasterWatchTimer = null;
     if (wppMasterCallback && wppMasterRef) wppMasterRef.off('value', wppMasterCallback);
     wppDetachRemoteListeners();
     wppDetachMasterCommandListener();
@@ -808,6 +813,19 @@ function stopWppMultiDeviceEngine(options = {}) {
     wppLiveStateCache = null;
     wppCatalogCache = { backgrounds: [], videos: [], cameras: [], sermonSlides: [], motion: [] };
     wppUpdateUi();
+}
+
+function wppStartMasterWatchTimer() {
+    if (wppMasterWatchTimer) return;
+    wppMasterWatchTimer = setInterval(() => {
+        if (wppRemoteStatus !== 'connected' || wppIsMaster || wppIsMasterOnline()) return;
+        wppRemoteStatus = 'offline';
+        wppDetachRemoteListeners();
+        wppUpdateUi();
+        if (wppAutoMasterEnabled() && currentAppAccessMode === 'operator' && !wppMasterStartInFlight) {
+            wppStartMasterSession({ automatic: true }).catch(error => console.warn('Auto-Master setelah koneksi Master kedaluwarsa gagal.', error));
+        }
+    }, 10000);
 }
 
 function wppStartSessionListener() {
